@@ -40,13 +40,17 @@ public final class QinsuiQuickSettingsManager {
     private final Listener listener;
     private final AudioManager audio;
     private String visualStyle = "galaxy";
+    private boolean flashlightOn;
 
     // Android 17 / Pixel palette (forest dark base, soft mint active, dark olive inactive)
     private static final int FOREST = Color.rgb(14, 20, 17);
+    private static final int FOREST_CARD = Color.rgb(24, 33, 27);
     private static final int MINT = Color.rgb(191, 239, 208);
     private static final int MINT_FOCUS = Color.rgb(225, 250, 235);
     private static final int FOREST_INACTIVE = Color.rgb(36, 46, 39);
     private static final int FOREST_LIGHT_TEXT = Color.rgb(220, 232, 223);
+    private static final int FOREST_MUTED = Color.rgb(154, 176, 161);
+    private static final int FOREST_BORDER = Color.rgb(51, 67, 56);
 
     // One UI 8 / Samsung palette (deep navy base, ice-blue active, slate inactive)
     private static final int NAVY = Color.rgb(11, 15, 23);
@@ -56,16 +60,93 @@ public final class QinsuiQuickSettingsManager {
     private static final int ONE_UI_TILE_INACTIVE = Color.rgb(47, 69, 104);
     private static final int BLUE = Color.rgb(96, 165, 250);
     private static final int ONE_UI_BLUE_BADGE = Color.rgb(59, 130, 246);
+    private static final int ONE_UI_MUTED = Color.rgb(149, 170, 199);
+    private static final int ONE_UI_BORDER = Color.rgb(41, 61, 91);
     private static final int WHITE = Color.rgb(248, 250, 252);
 
     // Nothing OS 5 palette (OLED black, charcoal cards, crisp white active, red accent)
     private static final int NOTHING_BLACK = Color.BLACK;
     private static final int NOTHING_CARD = Color.rgb(24, 24, 27);
+    private static final int NOTHING_TILE_INACTIVE = Color.rgb(30, 30, 34);
     private static final int NOTHING_ACTIVE = Color.rgb(240, 240, 237);
+    private static final int NOTHING_MUTED = Color.rgb(158, 158, 164);
+    private static final int NOTHING_BORDER = Color.rgb(50, 50, 56);
     private static final int RED = Color.rgb(215, 25, 33);
 
     private static final int SLIDER_HEIGHT_DP = 32;
     private static final int NOTHING_MIDDLE_MIN_HEIGHT_DP = 126;
+
+    /** Shared OEM Quick Settings palette used by expanded shade, compact shade, notifications and editor preview. */
+    public static final class OemPalette {
+        public final ThemeType theme;
+        public final int bg;
+        public final int scrimBg;
+        public final int card;
+        public final int tileInactive;
+        public final int tileActive;
+        public final int accent;
+        public final int focus;
+        public final int text;
+        public final int textOnActive;
+        public final int muted;
+        public final int border;
+        public final boolean mono;
+
+        OemPalette(ThemeType theme, int bg, int scrimBg, int card, int tileInactive, int tileActive,
+                   int accent, int focus, int text, int textOnActive, int muted, int border, boolean mono) {
+            this.theme = theme;
+            this.bg = bg;
+            this.scrimBg = scrimBg;
+            this.card = card;
+            this.tileInactive = tileInactive;
+            this.tileActive = tileActive;
+            this.accent = accent;
+            this.focus = focus;
+            this.text = text;
+            this.textOnActive = textOnActive;
+            this.muted = muted;
+            this.border = border;
+            this.mono = mono;
+        }
+
+        public static ThemeType themeForAppearanceId(String appearanceId) {
+            if (ThemeManager.APPEARANCE_NOTHING.equals(appearanceId)) return ThemeType.NOTHING_OS_5;
+            if (ThemeManager.APPEARANCE_GALAXY.equals(appearanceId)) return ThemeType.ONE_UI_8;
+            return ThemeType.ANDROID_17;
+        }
+
+        public static OemPalette forAppearanceId(String appearanceId) {
+            return forTheme(themeForAppearanceId(appearanceId));
+        }
+
+        public static OemPalette forTheme(ThemeType theme) {
+            if (theme == ThemeType.NOTHING_OS_5) {
+                return new OemPalette(theme, NOTHING_BLACK, 0xF5000000, NOTHING_CARD,
+                        NOTHING_TILE_INACTIVE, NOTHING_ACTIVE, RED, RED,
+                        WHITE, Color.rgb(20, 21, 22), NOTHING_MUTED, NOTHING_BORDER, true);
+            }
+            if (theme == ThemeType.ONE_UI_8) {
+                return new OemPalette(theme, NAVY, 0xF20B0F17, NAVY_CARD,
+                        ONE_UI_TILE_INACTIVE, ONE_UI_ACTIVE, BLUE, BLUE,
+                        WHITE, NAVY, ONE_UI_MUTED, ONE_UI_BORDER, false);
+            }
+            return new OemPalette(theme, FOREST, 0xF20E1411, FOREST_CARD,
+                    FOREST_INACTIVE, MINT, MINT, MINT_FOCUS,
+                    FOREST_LIGHT_TEXT, FOREST, FOREST_MUTED, FOREST_BORDER, false);
+        }
+    }
+
+    public static String[] defaultExpandedKeys(ThemeType theme) {
+        if (theme == ThemeType.NOTHING_OS_5) {
+            return new String[] {"wifi", "bluetooth", "settings", "sound"};
+        }
+        if (theme == ThemeType.ONE_UI_8) {
+            return new String[] {"wifi", "clock", "notifications", "brightness",
+                    "home", "sound", "apps", "settings"};
+        }
+        return new String[] {"wifi", "bluetooth", "clock", "location",
+                "airplane", "brightness", "settings", "media"};
+    }
 
     public QinsuiQuickSettingsManager(Context context, QuickSettingsController controller,
                                       Listener listener) {
@@ -73,6 +154,10 @@ public final class QinsuiQuickSettingsManager {
         this.controller = controller;
         this.listener = listener;
         this.audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+    }
+
+    public void setFlashlightActive(boolean active) {
+        this.flashlightOn = active;
     }
 
     /** Returns true when the focused view owns DPAD_UP/DOWN for vertical level control. */
@@ -86,24 +171,29 @@ public final class QinsuiQuickSettingsManager {
     }
 
     public View build(ThemeType theme) {
+        return build(theme, null);
+    }
+
+    public View build(ThemeType theme, String[] customTileKeys) {
         LinearLayout root = new LinearLayout(context);
         root.setOrientation(LinearLayout.VERTICAL);
         // Full-bleed themed background with tight inner padding so focus rings are never clipped.
-        root.setPadding(dp(6), dp(6), dp(6), dp(8));
+        root.setPadding(dp(6), dp(4), dp(6), dp(6));
         root.setClipChildren(false);
         root.setClipToPadding(false);
         visualStyle = theme == ThemeType.NOTHING_OS_5 ? "nothing" :
                 (theme == ThemeType.ANDROID_17 ? "pixel" : "galaxy");
+        String[] resolvedKeys = resolveTileKeys(theme, customTileKeys);
         try {
             if (theme == ThemeType.ANDROID_17) {
-                root.setBackgroundColor(FOREST);
-                buildAndroid17(root);
+                root.setBackgroundColor(Color.TRANSPARENT);
+                buildAndroid17(root, resolvedKeys);
             } else if (theme == ThemeType.ONE_UI_8) {
-                root.setBackgroundColor(NAVY);
-                buildOneUI8(root);
+                root.setBackgroundColor(Color.TRANSPARENT);
+                buildOneUI8(root, resolvedKeys);
             } else {
-                root.setBackgroundColor(NOTHING_BLACK);
-                buildNothing(root);
+                root.setBackgroundColor(Color.TRANSPARENT);
+                buildNothing(root, resolvedKeys);
             }
         } catch (RuntimeException layoutFailure) {
             root.removeAllViews();
@@ -112,10 +202,24 @@ public final class QinsuiQuickSettingsManager {
         return root;
     }
 
+    private String[] resolveTileKeys(ThemeType theme, String[] customTileKeys) {
+        String[] defaults = defaultExpandedKeys(theme);
+        if (customTileKeys == null || customTileKeys.length == 0) return defaults;
+        String[] out = new String[defaults.length];
+        for (int i = 0; i < defaults.length; i++) {
+            out[i] = (i < customTileKeys.length && customTileKeys[i] != null && customTileKeys[i].length() > 0)
+                    ? customTileKeys[i] : defaults[i];
+        }
+        return out;
+    }
+
     private boolean isActionActive(String action) {
         if ("wifi".equals(action)) return controller.isWifiEnabled();
         if ("bluetooth".equals(action)) return controller.isBluetoothEnabled();
         if ("sound".equals(action)) return controller.getRingerMode() == AudioManager.RINGER_MODE_NORMAL;
+        if ("dnd".equals(action)) return controller.getRingerMode() == AudioManager.RINGER_MODE_SILENT;
+        if ("flashlight".equals(action)) return flashlightOn;
+        if ("dark_mode".equals(action)) return ThemeManager.isDarkMode(context);
         return false;
     }
 
@@ -129,7 +233,7 @@ public final class QinsuiQuickSettingsManager {
         if (listener != null) listener.onAction("brightness_applied:" + value);
     }
 
-    private void buildAndroid17(LinearLayout root) {
+    private void buildAndroid17(LinearLayout root, String[] tileKeys) {
         OemHorizontalSlider brightness = new OemHorizontalSlider(
                 context, OemHorizontalSlider.STYLE_PIXEL, true, controller.getBrightnessPercent());
         brightness.setContentDescription("Brightness");
@@ -142,6 +246,7 @@ public final class QinsuiQuickSettingsManager {
 
         boolean he = isHebrewLocale();
         LinearLayout pills = row();
+        pills.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         add(pills, dualPill("Internet", controller.isWifiEnabled(),
                 he ? "מחובר" : "Connected", he ? "כבוי" : "Off",
                 MINT, FOREST_INACTIVE,
@@ -154,21 +259,14 @@ public final class QinsuiQuickSettingsManager {
                 0, 42, 1f, 3, 0, 0, 0);
         add(root, pills, -1, 42, 0, 0, 0, 0, 8);
 
-        String[][] glyphs = new String[][] {
-                {"◉", "ᛒ", "◷", "⌖"},
-                {"✈", "☼", "⚙", "▶"}
-        };
-        String[][] actions = new String[][] {
-                {"wifi", "bluetooth", "clock", "location"},
-                {"airplane", "brightness", "settings", "media"}
-        };
         for (int r = 0; r < 2; r++) {
             LinearLayout grid = row();
+            grid.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             grid.setGravity(Gravity.CENTER);
             for (int c = 0; c < 4; c++) {
-                final String action = actions[r][c];
+                final String action = tileKeys[r * 4 + c];
                 final boolean active = isActionActive(action);
-                View tile = circle(glyphs[r][c], active ? MINT : FOREST_INACTIVE,
+                View tile = circle(action, active ? MINT : FOREST_INACTIVE,
                         active ? FOREST : FOREST_LIGHT_TEXT, 38, MINT_FOCUS);
                 tile.setContentDescription(action);
                 tile.setOnClickListener(new View.OnClickListener() {
@@ -184,8 +282,9 @@ public final class QinsuiQuickSettingsManager {
         addMediaBar(root, FOREST_INACTIVE, MINT, 34);
     }
 
-    private void buildOneUI8(LinearLayout root) {
+    private void buildOneUI8(LinearLayout root, String[] tileKeys) {
         LinearLayout top = row();
+        top.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         add(top, topPill("Wi-Fi", controller.isWifiEnabled(), true,
                 new Runnable() { @Override public void run() { toggleWifi(); } }),
                 0, 38, 1f, 0, 0, 3, 0);
@@ -198,16 +297,14 @@ public final class QinsuiQuickSettingsManager {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(5), dp(6), dp(5), dp(6));
         card.setBackground(round(NAVY_CARD, 20, 0));
-        String[][] glyphs = {{"◉", "◷", "✉", "☼"}, {"⌂", "♧", "▦", "···"}};
-        String[][] actions = {{"wifi", "clock", "notifications", "brightness"},
-                {"home", "sound", "apps", "settings"}};
         for (int r = 0; r < 2; r++) {
             LinearLayout grid = row();
+            grid.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             grid.setGravity(Gravity.CENTER);
             for (int c = 0; c < 4; c++) {
-                final String action = actions[r][c];
+                final String action = tileKeys[r * 4 + c];
                 boolean active = isActionActive(action);
-                View icon = circle(glyphs[r][c], active ? ONE_UI_ACTIVE : ONE_UI_TILE_INACTIVE,
+                View icon = circle(action, active ? ONE_UI_ACTIVE : ONE_UI_TILE_INACTIVE,
                         active ? NAVY : WHITE, 32, BLUE);
                 icon.setContentDescription(action);
                 icon.setOnClickListener(new View.OnClickListener() {
@@ -221,19 +318,18 @@ public final class QinsuiQuickSettingsManager {
         }
         add(root, card, -1, 88, 0, 0, 0, 0, 8);
 
-        addSplitSlider(root, true, "☾", "Brightness");
-        addSplitSlider(root, false, "◖", "Volume");
+        addSplitSlider(root, true, "dark-mode", "Brightness");
+        addSplitSlider(root, false, "sound", "Volume");
     }
 
-    private void buildNothing(LinearLayout root) {
+    private void buildNothing(LinearLayout root, String[] tileKeys) {
         LinearLayout top = row();
-        String[] glyphs = {"◉", "ᛒ", "⚙", "◖"};
-        String[] actions = {"wifi", "bluetooth", "settings", "sound"};
-        for (int i = 0; i < glyphs.length; i++) {
-            final String action = actions[i];
+        top.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        for (int i = 0; i < 4; i++) {
+            final String action = tileKeys[i];
             final boolean active = isActionActive(action);
-            final boolean red = "sound".equals(action) && !active;
-            View tile = circle(glyphs[i], active ? NOTHING_ACTIVE : NOTHING_CARD,
+            final boolean red = ("sound".equals(action) && !active) || ("dnd".equals(action) && active);
+            View tile = circle(action, active ? NOTHING_ACTIVE : NOTHING_CARD,
                     active ? Color.rgb(20, 21, 22) : (red ? RED : WHITE), 38, RED);
             tile.setContentDescription(action);
             tile.setOnClickListener(new View.OnClickListener() {
@@ -247,7 +343,10 @@ public final class QinsuiQuickSettingsManager {
         }
         add(root, top, -1, 42, 0, 0, 0, 0, 8);
 
+        // Keep asymmetric Nothing OS 5 layout in LTR so the media card stays on the left,
+        // sliders stay on the right, and the 14dp gap between sliders never collapses in RTL.
         LinearLayout middle = row();
+        middle.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         middle.setGravity(Gravity.FILL_VERTICAL);
         middle.setMinimumHeight(dp(NOTHING_MIDDLE_MIN_HEIGHT_DP));
 
@@ -260,18 +359,18 @@ public final class QinsuiQuickSettingsManager {
         NothingMusicArtView art = new NothingMusicArtView(context);
         media.addView(art, new LinearLayout.LayoutParams(-1, 0, 1f));
         LinearLayout controls = row();
+        controls.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         addMediaControl(controls, "‹", KeyEvent.KEYCODE_MEDIA_PREVIOUS);
         addMediaControl(controls, "▶", KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
         addMediaControl(controls, "›", KeyEvent.KEYCODE_MEDIA_NEXT);
         media.addView(controls, new LinearLayout.LayoutParams(-1, dp(26)));
 
-        // Media card and both vertical sliders share the full available height
-        // between the top controls and notification dock, with a safe floor on 240x320.
-        LinearLayout.LayoutParams mediaParams = new LinearLayout.LayoutParams(0, -1, 1.08f);
+        LinearLayout.LayoutParams mediaParams = new LinearLayout.LayoutParams(0, -1, 1.06f);
         mediaParams.rightMargin = dp(8);
         middle.addView(media, mediaParams);
 
         LinearLayout sliders = row();
+        sliders.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         sliders.setGravity(Gravity.FILL_VERTICAL);
         sliders.setMinimumHeight(dp(NOTHING_MIDDLE_MIN_HEIGHT_DP));
         DotSlider volume = new DotSlider(context, controller.getVolumePercent(), false);
@@ -284,14 +383,14 @@ public final class QinsuiQuickSettingsManager {
         bright.setListener(new DotSlider.Listener() {
             @Override public void onValueChanged(int value) { applyBrightness(value); }
         });
-        // Real 14dp separation between the two vertical sliders (7dp + 7dp).
+        // Real 14dp separation between the two vertical sliders (7dp + 7dp) in LTR.
         LinearLayout.LayoutParams v = new LinearLayout.LayoutParams(0, -1, 1f);
         v.rightMargin = dp(7);
         sliders.addView(volume, v);
         LinearLayout.LayoutParams b = new LinearLayout.LayoutParams(0, -1, 1f);
         b.leftMargin = dp(7);
         sliders.addView(bright, b);
-        middle.addView(sliders, new LinearLayout.LayoutParams(0, -1, 0.92f));
+        middle.addView(sliders, new LinearLayout.LayoutParams(0, -1, 0.94f));
         add(root, middle, -1, 0, 1f, 0, 0, 0, 8);
 
         addNotificationDock(root);
@@ -300,6 +399,7 @@ public final class QinsuiQuickSettingsManager {
     private void addSplitSlider(LinearLayout root, final boolean isBrightness,
                                 String sideGlyph, String label) {
         LinearLayout row = row();
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         final int value = isBrightness ? controller.getBrightnessPercent() : controller.getVolumePercent();
         OemHorizontalSlider slider = new OemHorizontalSlider(
                 context, OemHorizontalSlider.STYLE_ONE_UI, isBrightness, value);
@@ -470,10 +570,11 @@ public final class QinsuiQuickSettingsManager {
         final int defaultBorder = active ? Color.rgb(185, 210, 245) : Color.rgb(52, 74, 108);
         LinearLayout pill = new LinearLayout(context);
         pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         pill.setGravity(Gravity.CENTER_VERTICAL);
         pill.setPadding(dp(4), dp(3), dp(6), dp(3));
         pill.setBackground(round(pillBg, 20, defaultBorder));
-        View icon = circle(wifi ? "◉" : "ᛒ",
+        View icon = circle(wifi ? "wifi" : "bluetooth",
                 active ? ONE_UI_BLUE_BADGE : ONE_UI_TILE_INACTIVE,
                 WHITE, 28, BLUE);
         icon.setFocusable(false);
@@ -500,14 +601,14 @@ public final class QinsuiQuickSettingsManager {
         return pill;
     }
 
-    private View circle(String glyph, final int background, int foreground, final int size,
+    private View circle(String glyphOrKey, final int background, int foreground, final int size,
                         final int focusStrokeColor) {
         FrameLayout tile = new FrameLayout(context);
         tile.setFocusable(true);
         tile.setFocusableInTouchMode(false);
         tile.setBackground(round(background, size / 2, 0));
-        tile.setContentDescription(glyph);
-        QinsGlyphView icon = new QinsGlyphView(context, glyphName(glyph), foreground);
+        tile.setContentDescription(glyphOrKey);
+        QinsGlyphView icon = new QinsGlyphView(context, glyphName(glyphOrKey), foreground);
         icon.setVisualStyle(visualStyle);
         int iconDim = Math.max(15, Math.min(20, size - 12));
         FrameLayout.LayoutParams iconParams = new FrameLayout.LayoutParams(
@@ -521,33 +622,46 @@ public final class QinsuiQuickSettingsManager {
         return tile;
     }
 
-    private String glyphName(String glyph) {
-        if ("◉".equals(glyph)) return "wifi";
-        if ("ᛒ".equals(glyph)) return "bluetooth";
-        if ("◷".equals(glyph)) return "clock";
-        if ("⌖".equals(glyph)) return "location";
-        if ("✈".equals(glyph)) return "airplane";
-        if ("☼".equals(glyph)) return "brightness";
-        if ("☾".equals(glyph)) return "dark-mode";
-        if ("⚙".equals(glyph)) return "settings";
-        if ("▶".equals(glyph)) return "media";
-        if ("✉".equals(glyph)) return "notifications";
-        if ("⌂".equals(glyph)) return "home";
-        if ("♧".equals(glyph) || "◖".equals(glyph)) return "sound";
-        if ("▦".equals(glyph) || "···".equals(glyph)) return "apps";
-        if ("+".equals(glyph)) return "add";
+    public static String glyphForActionKey(String key) {
+        if ("wifi".equals(key) || "◉".equals(key)) return "wifi";
+        if ("bluetooth".equals(key) || "ᛒ".equals(key)) return "bluetooth";
+        if ("clock".equals(key) || "◷".equals(key)) return "clock";
+        if ("location".equals(key) || "⌖".equals(key)) return "location";
+        if ("airplane".equals(key) || "✈".equals(key)) return "airplane";
+        if ("brightness".equals(key) || "☼".equals(key)) return "brightness";
+        if ("dark_mode".equals(key) || "dark-mode".equals(key) || "☾".equals(key)) return "dark-mode";
+        if ("settings".equals(key) || "⚙".equals(key)) return "settings";
+        if ("media".equals(key) || "▶".equals(key)) return "media";
+        if ("notifications".equals(key) || "✉".equals(key)) return "notifications";
+        if ("home".equals(key) || "⌂".equals(key)) return "home";
+        if ("sound".equals(key) || "volume".equals(key) || "♧".equals(key) || "◖".equals(key)) return "sound";
+        if ("apps".equals(key) || "▦".equals(key) || "···".equals(key)) return "apps";
+        if ("flashlight".equals(key)) return "flashlight";
+        if ("hotspot".equals(key)) return "hotspot";
+        if ("dnd".equals(key)) return "dnd";
+        if ("theme".equals(key) || "palette".equals(key)) return "palette";
+        if ("+".equals(key)) return "add";
         return "settings";
+    }
+
+    private String glyphName(String glyph) {
+        if ("sound".equals(glyph)) {
+            int mode = controller.getRingerMode();
+            if (mode == AudioManager.RINGER_MODE_SILENT) return "sound-muted";
+            if (mode == AudioManager.RINGER_MODE_VIBRATE) return "sound-vibrate";
+            return "sound";
+        }
+        return glyphForActionKey(glyph);
     }
 
     private void buildSafeFallback(LinearLayout root) {
         root.setPadding(dp(8), dp(8), dp(8), dp(8));
         String[] labels = {"Wi-Fi", "Bluetooth", "Sound", "Settings", "Brightness", "Apps"};
-        String[] glyphs = {"◉", "ᛒ", "◖", "⚙", "☼", "▦"};
         String[] actions = {"wifi", "bluetooth", "sound", "settings", "brightness", "apps"};
         for (int i = 0; i < labels.length; i++) {
             final String action = actions[i];
             LinearLayout item = row();
-            View icon = circle(glyphs[i], NOTHING_CARD, WHITE, 36, BLUE);
+            View icon = circle(action, NOTHING_CARD, WHITE, 36, BLUE);
             icon.setFocusable(false);
             add(item, icon, 36, 36, 0, 0, 0, 8, 0);
             TextView label = new TextView(context);
