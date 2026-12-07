@@ -4,20 +4,19 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.LayerDrawable;
-import android.graphics.drawable.ClipDrawable;
 import android.media.AudioManager;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewParent;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.SeekBar;
 import android.widget.TextView;
 
 import java.util.List;
@@ -41,17 +40,189 @@ public final class QinsuiQuickSettingsManager {
     private final Listener listener;
     private final AudioManager audio;
     private String visualStyle = "galaxy";
+    private boolean flashlightOn;
+    private float vScale = 1f;
+    private OemPalette pal;
 
+    // Android 17 / Pixel Dark palette (forest dark base, soft mint active, dark olive inactive)
     private static final int FOREST = Color.rgb(14, 20, 17);
-    private static final int MINT = Color.rgb(184, 230, 216);
-    private static final int FOREST_TILE = Color.rgb(225, 234, 228);
-    private static final int NAVY = Color.rgb(11, 15, 23);
-    private static final int NAVY_CARD = Color.rgb(24, 34, 50);
+    private static final int FOREST_CARD = Color.rgb(24, 33, 27);
+    private static final int MINT = Color.rgb(191, 239, 208);
+    private static final int MINT_FOCUS = Color.rgb(225, 250, 235);
+    private static final int FOREST_INACTIVE = Color.rgb(36, 46, 39);
+    private static final int FOREST_LIGHT_TEXT = Color.rgb(220, 232, 223);
+    private static final int FOREST_MUTED = Color.rgb(154, 176, 161);
+    private static final int FOREST_BORDER = Color.rgb(51, 67, 56);
+    private static final int FOREST_RAIL = Color.rgb(66, 86, 72);
+
+    // Android 17 / Pixel Light palette (soft sage canvas, rich emerald-sage active, tonal sage inactive)
+    private static final int PIXEL_LIGHT_BG = Color.rgb(239, 244, 238);
+    private static final int PIXEL_LIGHT_CARD = Color.rgb(255, 255, 255);
+    private static final int PIXEL_LIGHT_INACTIVE = Color.rgb(220, 231, 220);
+    private static final int PIXEL_LIGHT_ACTIVE = Color.rgb(46, 125, 91);
+    private static final int PIXEL_LIGHT_FOCUS = Color.rgb(27, 94, 66);
+    private static final int PIXEL_LIGHT_TEXT = Color.rgb(22, 35, 28);
+    private static final int PIXEL_LIGHT_MUTED = Color.rgb(85, 107, 94);
+    private static final int PIXEL_LIGHT_BORDER = Color.rgb(199, 214, 200);
+    private static final int PIXEL_LIGHT_RAIL = Color.rgb(183, 203, 185);
+
+    // One UI 8 / Samsung Dark palette (pure OLED black base, neutral dark charcoal cards, Samsung Blue active)
+    private static final int ONE_UI_DARK_BG = Color.BLACK;
+    private static final int ONE_UI_DARK_CARD = Color.rgb(23, 24, 27);
+    private static final int ONE_UI_DARK_PILL_INACTIVE = Color.rgb(30, 31, 35);
+    private static final int ONE_UI_DARK_TILE_INACTIVE = Color.rgb(44, 46, 52);
+    private static final int ONE_UI_DARK_TRACK = Color.rgb(38, 40, 46);
+    private static final int ONE_UI_ACTIVE = Color.rgb(59, 130, 246);
     private static final int BLUE = Color.rgb(96, 165, 250);
+    private static final int ONE_UI_BLUE_BADGE = Color.rgb(37, 99, 235);
+    private static final int ONE_UI_MUTED = Color.rgb(160, 164, 172);
+    private static final int ONE_UI_BORDER = Color.rgb(46, 48, 54);
     private static final int WHITE = Color.rgb(248, 250, 252);
+
+    // One UI 8 / Samsung Light palette (cool ice-gray canvas, white 4x2 card, signature One UI blue active)
+    private static final int ONE_UI_LIGHT_BG = Color.rgb(239, 243, 249);
+    private static final int ONE_UI_LIGHT_CARD = Color.rgb(255, 255, 255);
+    private static final int ONE_UI_LIGHT_PILL_INACTIVE = Color.rgb(255, 255, 255);
+    private static final int ONE_UI_LIGHT_TILE_INACTIVE = Color.rgb(227, 233, 243);
+    private static final int ONE_UI_LIGHT_ACTIVE = Color.rgb(47, 111, 228);
+    private static final int ONE_UI_LIGHT_FOCUS = Color.rgb(29, 92, 209);
+    private static final int ONE_UI_LIGHT_TEXT = Color.rgb(20, 27, 41);
+    private static final int ONE_UI_LIGHT_MUTED = Color.rgb(94, 109, 133);
+    private static final int ONE_UI_LIGHT_BORDER = Color.rgb(209, 219, 233);
+    private static final int ONE_UI_LIGHT_TRACK = Color.rgb(216, 226, 240);
+
+    // Nothing OS 5 palette (strictly OLED Dark Mode only: pure black, charcoal cards, crisp white active, red accent)
     private static final int NOTHING_BLACK = Color.BLACK;
-    private static final int NOTHING_CARD = Color.rgb(20, 20, 22);
+    private static final int NOTHING_CARD = Color.rgb(24, 24, 27);
+    private static final int NOTHING_TILE_INACTIVE = Color.rgb(30, 30, 34);
+    private static final int NOTHING_ACTIVE = Color.rgb(240, 240, 237);
+    private static final int NOTHING_MUTED = Color.rgb(158, 158, 164);
+    private static final int NOTHING_BORDER = Color.rgb(50, 50, 56);
     private static final int RED = Color.rgb(215, 25, 33);
+
+    private static final int PIXEL_SLIDER_DP = 44;
+    private static final int ONE_UI_SLIDER_DP = 54;
+    private static final int NOTHING_MIDDLE_MIN_HEIGHT_DP = 176;
+
+    /** Shared OEM Quick Settings palette used by expanded shade, compact shade, notifications, editor preview and edge bar. */
+    public static final class OemPalette {
+        public final ThemeType theme;
+        public final boolean dark;
+        public final int bg;
+        public final int scrimBg;
+        public final int card;
+        public final int tileInactive;
+        public final int tileActive;
+        public final int pillInactive;
+        public final int sliderTrack;
+        public final int sliderRail;
+        public final int badgeBg;
+        public final int trackDot;
+        public final int fillDot;
+        public final int accent;
+        public final int focus;
+        public final int text;
+        public final int textOnActive;
+        public final int muted;
+        public final int border;
+        public final boolean mono;
+
+        OemPalette(ThemeType theme, boolean dark, int bg, int scrimBg, int card,
+                   int tileInactive, int tileActive, int pillInactive,
+                   int sliderTrack, int sliderRail, int badgeBg, int trackDot, int fillDot,
+                   int accent, int focus, int text, int textOnActive, int muted, int border, boolean mono) {
+            this.theme = theme;
+            this.dark = dark;
+            this.bg = bg;
+            this.scrimBg = scrimBg;
+            this.card = card;
+            this.tileInactive = tileInactive;
+            this.tileActive = tileActive;
+            this.pillInactive = pillInactive;
+            this.sliderTrack = sliderTrack;
+            this.sliderRail = sliderRail;
+            this.badgeBg = badgeBg;
+            this.trackDot = trackDot;
+            this.fillDot = fillDot;
+            this.accent = accent;
+            this.focus = focus;
+            this.text = text;
+            this.textOnActive = textOnActive;
+            this.muted = muted;
+            this.border = border;
+            this.mono = mono;
+        }
+
+        public static ThemeType themeForAppearanceId(String appearanceId) {
+            if (ThemeManager.APPEARANCE_NOTHING.equals(appearanceId)) return ThemeType.NOTHING_OS_5;
+            if (ThemeManager.APPEARANCE_GALAXY.equals(appearanceId)) return ThemeType.ONE_UI_8;
+            return ThemeType.ANDROID_17;
+        }
+
+        public static OemPalette forContext(Context context, String appearanceId) {
+            return forTheme(themeForAppearanceId(appearanceId),
+                    ThemeManager.isEffectiveDarkMode(context, appearanceId));
+        }
+
+        public static OemPalette forAppearanceId(String appearanceId) {
+            return forTheme(themeForAppearanceId(appearanceId), true);
+        }
+
+        public static OemPalette forAppearanceId(String appearanceId, boolean dark) {
+            return forTheme(themeForAppearanceId(appearanceId), dark);
+        }
+
+        public static OemPalette forTheme(ThemeType theme) {
+            return forTheme(theme, true);
+        }
+
+        public static OemPalette forTheme(ThemeType theme, boolean dark) {
+            if (theme == ThemeType.NOTHING_OS_5) {
+                // Nothing OS 5 stays strictly OLED Dark Mode (no light/white mode).
+                return new OemPalette(theme, true, NOTHING_BLACK, 0xF5000000, NOTHING_CARD,
+                        NOTHING_TILE_INACTIVE, NOTHING_ACTIVE, NOTHING_CARD,
+                        Color.rgb(34, 34, 38), Color.rgb(60, 60, 66), NOTHING_CARD,
+                        Color.rgb(60, 60, 66), Color.rgb(38, 38, 42),
+                        RED, RED, WHITE, Color.rgb(20, 21, 22), NOTHING_MUTED, NOTHING_BORDER, true);
+            }
+            if (theme == ThemeType.ONE_UI_8) {
+                if (dark) {
+                    return new OemPalette(theme, true, ONE_UI_DARK_BG, 0xF5000000, ONE_UI_DARK_CARD,
+                            ONE_UI_DARK_TILE_INACTIVE, ONE_UI_ACTIVE, ONE_UI_DARK_PILL_INACTIVE,
+                            ONE_UI_DARK_TRACK, Color.rgb(58, 60, 68), ONE_UI_BLUE_BADGE,
+                            0, 0, BLUE, BLUE, WHITE, WHITE, ONE_UI_MUTED, ONE_UI_BORDER, false);
+                }
+                return new OemPalette(theme, false, ONE_UI_LIGHT_BG, 0xF6EFF3F9, ONE_UI_LIGHT_CARD,
+                        ONE_UI_LIGHT_TILE_INACTIVE, ONE_UI_LIGHT_ACTIVE, ONE_UI_LIGHT_PILL_INACTIVE,
+                        ONE_UI_LIGHT_TRACK, ONE_UI_LIGHT_BORDER, ONE_UI_LIGHT_FOCUS,
+                        0, 0, ONE_UI_LIGHT_ACTIVE, ONE_UI_LIGHT_FOCUS,
+                        ONE_UI_LIGHT_TEXT, WHITE, ONE_UI_LIGHT_MUTED, ONE_UI_LIGHT_BORDER, false);
+            }
+            if (dark) {
+                return new OemPalette(theme, true, FOREST, 0xF20E1411, FOREST_CARD,
+                        FOREST_INACTIVE, MINT, FOREST_INACTIVE,
+                        FOREST_INACTIVE, FOREST_RAIL, Color.rgb(52, 34, 38),
+                        0, 0, MINT, MINT_FOCUS, FOREST_LIGHT_TEXT, FOREST, FOREST_MUTED, FOREST_BORDER, false);
+            }
+            return new OemPalette(theme, false, PIXEL_LIGHT_BG, 0xF5EFF4EE, PIXEL_LIGHT_CARD,
+                    PIXEL_LIGHT_INACTIVE, PIXEL_LIGHT_ACTIVE, PIXEL_LIGHT_INACTIVE,
+                    PIXEL_LIGHT_INACTIVE, PIXEL_LIGHT_RAIL, PIXEL_LIGHT_INACTIVE,
+                    0, 0, PIXEL_LIGHT_ACTIVE, PIXEL_LIGHT_FOCUS,
+                    PIXEL_LIGHT_TEXT, WHITE, PIXEL_LIGHT_MUTED, PIXEL_LIGHT_BORDER, false);
+        }
+    }
+
+    public static String[] defaultExpandedKeys(ThemeType theme) {
+        if (theme == ThemeType.NOTHING_OS_5) {
+            return new String[] {"wifi", "bluetooth", "settings", "sound"};
+        }
+        if (theme == ThemeType.ONE_UI_8) {
+            return new String[] {"wifi", "clock", "notifications", "brightness",
+                    "home", "sound", "apps", "settings"};
+        }
+        return new String[] {"wifi", "bluetooth", "clock", "location",
+                "airplane", "brightness", "settings", "media"};
+    }
 
     public QinsuiQuickSettingsManager(Context context, QuickSettingsController controller,
                                       Listener listener) {
@@ -59,243 +230,415 @@ public final class QinsuiQuickSettingsManager {
         this.controller = controller;
         this.listener = listener;
         this.audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        float screenHDp = context.getResources().getDisplayMetrics().heightPixels /
+                Math.max(0.5f, context.getResources().getDisplayMetrics().density);
+        this.vScale = Math.max(0.75f, Math.min(1.0f, screenHDp / 420f));
+    }
+
+    public void setFlashlightActive(boolean active) {
+        this.flashlightOn = active;
+    }
+
+    /** Returns true when the focused view owns DPAD_UP/DOWN for vertical level control. */
+    public static boolean isVerticalSlider(View view) {
+        return view instanceof DotSlider;
+    }
+
+    /** Returns true when the focused view owns DPAD_LEFT/RIGHT for horizontal level control. */
+    public static boolean isHorizontalSlider(View view) {
+        return view instanceof OemHorizontalSlider;
     }
 
     public View build(ThemeType theme) {
+        return build(theme, null);
+    }
+
+    public View build(ThemeType theme, String[] customTileKeys) {
         LinearLayout root = new LinearLayout(context);
         root.setOrientation(LinearLayout.VERTICAL);
-        // Edge-to-edge panel: no decorative side gutters/borders when QS is expanded.
-        root.setPadding(0, dp(7), 0, dp(8));
+        // Full-height portrait composition: generous outer breathing room matching references.
+        root.setPadding(dp(8), dp(sc(8)), dp(8), dp(sc(8)));
         root.setClipChildren(false);
         root.setClipToPadding(false);
         visualStyle = theme == ThemeType.NOTHING_OS_5 ? "nothing" :
                 (theme == ThemeType.ANDROID_17 ? "pixel" : "galaxy");
+        pal = OemPalette.forTheme(theme, ThemeManager.isDarkMode(context));
+        String[] resolvedKeys = resolveTileKeys(theme, customTileKeys);
         try {
             if (theme == ThemeType.ANDROID_17) {
-                root.setBackgroundColor(FOREST);
-                buildAndroid17(root);
+                root.setBackgroundColor(Color.TRANSPARENT);
+                buildAndroid17(root, resolvedKeys);
             } else if (theme == ThemeType.ONE_UI_8) {
-                root.setBackgroundColor(NAVY);
-                buildOneUI8(root);
+                root.setBackgroundColor(Color.TRANSPARENT);
+                buildOneUI8(root, resolvedKeys);
             } else {
-                root.setBackgroundColor(NOTHING_BLACK);
-                buildNothing(root);
+                root.setBackgroundColor(Color.TRANSPARENT);
+                buildNothing(root, resolvedKeys);
             }
         } catch (RuntimeException layoutFailure) {
-            // A vendor framework can reject a custom SeekBar drawable on API 19.
-            // Rebuild a lightweight, fully navigable tile panel rather than crash.
             root.removeAllViews();
             buildSafeFallback(root);
         }
         return root;
     }
 
+    private int sc(int dpValue) {
+        return Math.max(2, Math.round(dpValue * vScale));
+    }
+
+    private String[] resolveTileKeys(ThemeType theme, String[] customTileKeys) {
+        String[] defaults = defaultExpandedKeys(theme);
+        if (customTileKeys == null || customTileKeys.length == 0) return defaults;
+        String[] out = new String[defaults.length];
+        for (int i = 0; i < defaults.length; i++) {
+            out[i] = (i < customTileKeys.length && customTileKeys[i] != null && customTileKeys[i].length() > 0)
+                    ? customTileKeys[i] : defaults[i];
+        }
+        return out;
+    }
+
     private boolean isActionActive(String action) {
         if ("wifi".equals(action)) return controller.isWifiEnabled();
         if ("bluetooth".equals(action)) return controller.isBluetoothEnabled();
         if ("sound".equals(action)) return controller.getRingerMode() == AudioManager.RINGER_MODE_NORMAL;
+        if ("dnd".equals(action)) return controller.getRingerMode() == AudioManager.RINGER_MODE_SILENT;
+        if ("flashlight".equals(action)) return flashlightOn;
+        if ("dark_mode".equals(action)) return ThemeManager.isDarkMode(context);
         return false;
     }
 
-    private void buildAndroid17(LinearLayout root) {
-        SeekBar brightness = horizontalSlider(MINT, FOREST_TILE, controller.getBrightnessPercent());
-        brightness.setContentDescription("Brightness");
-        brightness.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                if (fromUser) controller.setBrightnessPercent(progress);
-            }
-            @Override public void onStartTrackingTouch(SeekBar bar) { }
-            @Override public void onStopTrackingTouch(SeekBar bar) { }
-        });
-        add(root, brightness, -1, 32, 0, 0, 0, 0, 8);
-
-        LinearLayout pills = row();
-        add(pills, dualPill("Internet", controller.isWifiEnabled(), "מחובר", "כבוי", MINT, FOREST_TILE,
-                new Runnable() { @Override public void run() { toggleWifi(); } }), 0, 42, 1f, 0, 3, 0, 3);
-        add(pills, dualPill("Bluetooth", controller.isBluetoothEnabled(), "On", "Off", MINT, FOREST_TILE,
-                new Runnable() { @Override public void run() { toggleBluetooth(); } }), 0, 42, 1, 0, 3, 0, 3);
-        add(root, pills, -1, 42, 0, 0, 8, 0, 0);
-
-        String[][] glyphs = new String[][] {
-                {"◉", "ᛒ", "◷", "⌖"},
-                {"✈", "☼", "⚙", "▶"}
-        };
-        String[][] actions = new String[][] {
-                {"wifi", "bluetooth", "clock", "location"},
-                {"airplane", "brightness", "settings", "media"}
-        };
-        for (int r = 0; r < 2; r++) {
-            LinearLayout grid = row();
-            grid.setGravity(Gravity.CENTER);
-            for (int c = 0; c < 4; c++) {
-                final String action = actions[r][c];
-                final boolean active = isActionActive(action);
-                View tile = circle(glyphs[r][c], active ? MINT : FOREST_TILE,
-                        FOREST, 38, 17);
-                tile.setContentDescription(action);
-                tile.setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View v) { dispatch(action); }
-                });
-                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(38), dp(38));
-                p.setMargins(dp(5), 0, dp(5), 0);
-                grid.addView(tile, p);
-            }
-            add(root, grid, -1, 42, 0, 0, 3, 0, 0);
-        }
-
-        addMediaBar(root, FOREST_TILE, MINT, 34, false);
+    private boolean isHebrewLocale() {
+        String lang = Locale.getDefault().getLanguage();
+        return "iw".equals(lang) || "he".equals(lang);
     }
 
-    private void buildOneUI8(LinearLayout root) {
-        LinearLayout top = row();
-        add(top, topPill("Wi-Fi", controller.isWifiEnabled(), true,
-                new Runnable() { @Override public void run() { toggleWifi(); } }), 0, 38, 1, 0, 3, 0, 3);
-        add(top, topPill("Bluetooth", controller.isBluetoothEnabled(), false,
-                new Runnable() { @Override public void run() { toggleBluetooth(); } }), 0, 38, 1, 0, 3, 0, 3);
-        add(root, top, -1, 38, 0, 0, 8, 0, 0);
+    private void applyBrightness(int value) {
+        controller.setBrightnessPercent(value);
+        if (listener != null) listener.onAction("brightness_applied:" + value);
+    }
 
+    private void addPagerDots(LinearLayout root, int activeColor, int inactiveColor, int topMargin, int bottomMargin) {
+        LinearLayout dots = row();
+        dots.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        dots.setGravity(Gravity.CENTER);
+        for (int i = 0; i < 2; i++) {
+            View dot = new View(context);
+            dot.setBackground(round(i == 0 ? activeColor : inactiveColor, 4, 0));
+            LinearLayout.LayoutParams dpParams = new LinearLayout.LayoutParams(dp(5), dp(5));
+            if (i > 0) dpParams.leftMargin = dp(5);
+            dots.addView(dot, dpParams);
+        }
+        add(root, dots, -1, 10, 0, 0, topMargin, 0, bottomMargin);
+    }
+
+    private String shortLabel(String action) {
+        boolean he = isHebrewLocale();
+        if ("wifi".equals(action)) return "Wi-Fi";
+        if ("bluetooth".equals(action)) return he ? "בלוטות'" : "BT";
+        if ("sound".equals(action)) return he ? "קול" : "Sound";
+        if ("flashlight".equals(action)) return he ? "פנס" : "Torch";
+        if ("settings".equals(action)) return he ? "הגדרות" : "Settings";
+        if ("clock".equals(action)) return he ? "שעון" : "Clock";
+        if ("location".equals(action)) return he ? "מיקום" : "Location";
+        if ("airplane".equals(action)) return he ? "טיסה" : "Flight";
+        if ("brightness".equals(action)) return he ? "בהירות" : "Bright";
+        if ("volume".equals(action)) return he ? "עוצמה" : "Volume";
+        if ("media".equals(action)) return he ? "מוזיקה" : "Music";
+        if ("notifications".equals(action)) return he ? "התראות" : "Alerts";
+        if ("home".equals(action)) return he ? "בית" : "Home";
+        if ("apps".equals(action)) return he ? "יישומים" : "Apps";
+        if ("theme".equals(action)) return he ? "נושא" : "Theme";
+        if ("hotspot".equals(action)) return he ? "נקודה" : "Hotspot";
+        if ("dnd".equals(action)) return he ? "שקט" : "DND";
+        if ("dark_mode".equals(action)) return he ? "כהה" : "Dark";
+        return action;
+    }
+
+    private void animatePixelPress(final View target, final Runnable after) {
+        if (target == null) {
+            if (after != null) after.run();
+            return;
+        }
+        target.animate().cancel();
+        target.animate()
+                .scaleX(0.88f).scaleY(0.88f)
+                .setDuration(70)
+                .withEndAction(new Runnable() {
+                    @Override public void run() {
+                        target.animate()
+                                .scaleX(1f).scaleY(1f)
+                                .setDuration(110)
+                                .start();
+                        if (after != null) after.run();
+                    }
+                }).start();
+    }
+
+    private LinearLayout labeledCircleSlot(final String action, int circleBg, int iconFg,
+                                           int circleSizeDp, int focusStroke, boolean monoLabel,
+                                           final boolean pixelBounce) {
+        LinearLayout slot = new LinearLayout(context);
+        slot.setOrientation(LinearLayout.VERTICAL);
+        slot.setGravity(Gravity.CENTER_HORIZONTAL);
+        View tile = circle(action, circleBg, iconFg, circleSizeDp, focusStroke);
+        tile.setContentDescription(shortLabel(action));
+        tile.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (pixelBounce) {
+                    animatePixelPress(v, new Runnable() {
+                        @Override public void run() { dispatch(action); }
+                    });
+                } else {
+                    dispatch(action);
+                }
+            }
+        });
+        slot.addView(tile, new LinearLayout.LayoutParams(dp(circleSizeDp), dp(circleSizeDp)));
+
+        TextView lbl = new TextView(context);
+        String text = shortLabel(action);
+        lbl.setText(monoLabel ? text.toUpperCase(Locale.US) : text);
+        lbl.setTextColor(pal.muted);
+        lbl.setTextSize(8);
+        lbl.setGravity(Gravity.CENTER);
+        lbl.setSingleLine(true);
+        lbl.setIncludeFontPadding(false);
+        lbl.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        if (monoLabel) lbl.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(2);
+        slot.addView(lbl, lp);
+        return slot;
+    }
+
+    private void buildAndroid17(LinearLayout root, String[] tileKeys) {
+        int sliderH = sc(PIXEL_SLIDER_DP);
+        OemHorizontalSlider brightness = new OemHorizontalSlider(
+                context, OemHorizontalSlider.STYLE_PIXEL, true, controller.getBrightnessPercent(), sliderH, pal);
+        brightness.setContentDescription("Brightness");
+        brightness.setListener(new OemHorizontalSlider.Listener() {
+            @Override public void onValueChanged(int value) {
+                applyBrightness(value);
+            }
+        });
+        add(root, brightness, -1, sliderH, 0, 0, 0, 0, sc(10));
+
+        boolean he = isHebrewLocale();
+        int pillH = sc(58);
+        LinearLayout pills = row();
+        pills.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        add(pills, dualPill("wifi", "Internet", controller.isWifiEnabled(),
+                he ? "מחובר" : "Connected", he ? "כבוי" : "Off",
+                pal.tileActive, pal.tileInactive,
+                new Runnable() { @Override public void run() { toggleWifi(); } }),
+                0, pillH, 1f, 0, 0, 5, 0);
+        add(pills, dualPill("bluetooth", "Bluetooth", controller.isBluetoothEnabled(),
+                he ? "פועל" : "On", he ? "כבוי" : "Off",
+                pal.tileActive, pal.tileInactive,
+                new Runnable() { @Override public void run() { toggleBluetooth(); } }),
+                0, pillH, 1f, 5, 0, 0, 0);
+        add(root, pills, -1, pillH, 0, 0, 0, 0, sc(6));
+
+        addPagerDots(root, pal.accent, pal.border, 0, sc(6));
+
+        int tileSize = sc(46);
+        int rowHeight = tileSize + sc(16);
+        LinearLayout gridBlock = new LinearLayout(context);
+        gridBlock.setOrientation(LinearLayout.VERTICAL);
+        gridBlock.setGravity(Gravity.CENTER_VERTICAL);
+        for (int r = 0; r < 2; r++) {
+            LinearLayout grid = row();
+            grid.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            grid.setGravity(Gravity.CENTER);
+            for (int c = 0; c < 4; c++) {
+                final String action = tileKeys[r * 4 + c];
+                final boolean active = isActionActive(action);
+                LinearLayout slot = labeledCircleSlot(action,
+                        active ? pal.tileActive : pal.tileInactive,
+                        active ? pal.textOnActive : pal.text,
+                        tileSize, pal.focus, false, true);
+                grid.addView(slot, new LinearLayout.LayoutParams(0, dp(rowHeight), 1f));
+            }
+            add(gridBlock, grid, -1, rowHeight, 0, 0, r > 0 ? sc(8) : 0, 0, 0);
+        }
+        add(root, gridBlock, -1, 0, 1f, 0, 0, 0, sc(8));
+
+        addMediaBar(root, pal.dark ? pal.tileInactive : pal.card, pal.accent, sc(46));
+    }
+
+    private void buildOneUI8(LinearLayout root, String[] tileKeys) {
+        int topPillH = sc(50);
+        LinearLayout top = row();
+        top.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        add(top, topPill("Wi-Fi", controller.isWifiEnabled(), true,
+                new Runnable() { @Override public void run() { toggleWifi(); } }),
+                0, topPillH, 1f, 0, 0, 5, 0);
+        add(top, topPill("Bluetooth", controller.isBluetoothEnabled(), false,
+                new Runnable() { @Override public void run() { toggleBluetooth(); } }),
+                0, topPillH, 1f, 5, 0, 0, 0);
+        add(root, top, -1, topPillH, 0, 0, 0, 0, sc(10));
+
+        int circleSize = sc(42);
+        int rowHeight = circleSize + sc(15);
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(5), dp(5), dp(5), dp(5));
-        card.setBackground(round(NAVY_CARD, 20, 0));
-        String[][] glyphs = {{"◉", "◷", "✉", "☼"}, {"⌂", "♧", "▦", "···"}};
-        String[][] actions = {{"wifi", "clock", "notifications", "brightness"},
-                {"home", "sound", "apps", "settings"}};
+        card.setGravity(Gravity.CENTER);
+        card.setPadding(dp(8), dp(sc(10)), dp(8), dp(sc(10)));
+        card.setBackground(round(pal.card, 26, pal.dark ? 0 : pal.border));
         for (int r = 0; r < 2; r++) {
             LinearLayout grid = row();
+            grid.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             grid.setGravity(Gravity.CENTER);
             for (int c = 0; c < 4; c++) {
-                final String action = actions[r][c];
+                final String action = tileKeys[r * 4 + c];
                 boolean active = isActionActive(action);
-                View icon = circle(glyphs[r][c], active ? WHITE : Color.rgb(230, 236, 245),
-                        NAVY, 32, 15);
-                icon.setContentDescription(action);
-                icon.setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View v) { dispatch(action); }
-                });
-                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(34), 1f);
-                p.setMargins(dp(2), dp(1), dp(2), dp(1));
-                grid.addView(icon, p);
+                LinearLayout slot = labeledCircleSlot(action,
+                        active ? pal.tileActive : pal.tileInactive,
+                        active ? pal.textOnActive : pal.text,
+                        circleSize, pal.focus, false, false);
+                grid.addView(slot, new LinearLayout.LayoutParams(0, dp(rowHeight), 1f));
             }
-            card.addView(grid, new LinearLayout.LayoutParams(-1, dp(36)));
+            LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, dp(rowHeight));
+            if (r > 0) rp.topMargin = dp(sc(8));
+            card.addView(grid, rp);
         }
-        add(root, card, -1, 82, 0, 0, 9, 0, 0);
+        add(root, card, -1, 0, 1f, 0, 0, 0, sc(6));
 
-        addSplitSlider(root, true, "☾", "Brightness");
-        addSplitSlider(root, false, "◖", "Volume");
+        addPagerDots(root, pal.dark ? WHITE : pal.accent, pal.border, 0, sc(8));
+
+        addSplitSlider(root, true, "dark-mode", "Brightness");
+        addSplitSlider(root, false, "sound", "Volume");
     }
 
-    private void buildNothing(LinearLayout root) {
+    private void buildNothing(LinearLayout root, String[] tileKeys) {
+        int topCircle = sc(46);
+        int topRowH = topCircle + sc(15);
         LinearLayout top = row();
-        String[] glyphs = {"◉", "ᛒ", "⚙", "◖"};
-        String[] actions = {"wifi", "bluetooth", "settings", "sound"};
-        for (int i = 0; i < glyphs.length; i++) {
-            final String action = actions[i];
+        top.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        for (int i = 0; i < 4; i++) {
+            final String action = tileKeys[i];
             final boolean active = isActionActive(action);
-            final boolean red = "sound".equals(action) && !active;
-            View tile = circle(glyphs[i], active ? 0xFFECEDEA : NOTHING_CARD,
-                    active ? 0xFF171819 : (red ? RED : WHITE), 38, 17);
-            tile.setContentDescription(action);
-            tile.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) { dispatch(action); }
-            });
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(38), 1f);
-            p.setMargins(dp(5), 0, dp(5), 0);
-            top.addView(tile, p);
+            final boolean red = ("sound".equals(action) && !active) || ("dnd".equals(action) && active);
+            LinearLayout slot = labeledCircleSlot(action,
+                    active ? pal.tileActive : pal.card,
+                    active ? pal.textOnActive : (red ? pal.accent : pal.text),
+                    topCircle, pal.focus, true, false);
+            top.addView(slot, new LinearLayout.LayoutParams(0, dp(topRowH), 1f));
         }
-        add(root, top, -1, 42, 0, 0, 7, 0, 0);
+        add(root, top, -1, topRowH, 0, 0, 0, 0, sc(10));
 
+        // Keep asymmetric Nothing OS 5 layout in LTR so the media card stays on the left,
+        // tall slender sliders stay on the right, and the 14dp gap never collapses in RTL.
+        int minMidDp = sc(NOTHING_MIDDLE_MIN_HEIGHT_DP);
         LinearLayout middle = row();
-        middle.setGravity(Gravity.TOP);
+        middle.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        middle.setGravity(Gravity.FILL_VERTICAL);
+        middle.setMinimumHeight(dp(minMidDp));
+
         LinearLayout media = new LinearLayout(context);
         media.setOrientation(LinearLayout.VERTICAL);
         media.setGravity(Gravity.CENTER);
-        media.setPadding(dp(5), dp(5), dp(5), dp(4));
-        media.setBackground(round(NOTHING_CARD, 16, 0));
-        TextView note = new TextView(context);
-        note.setText("●\n♫");
-        note.setTextColor(RED);
-        note.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        note.setTextSize(22);
-        note.setGravity(Gravity.CENTER);
-        media.addView(note, new LinearLayout.LayoutParams(-1, 0, 1f));
+        media.setPadding(dp(8), dp(10), dp(8), dp(8));
+        media.setBackground(round(pal.card, 20, 0));
+        media.setMinimumHeight(dp(minMidDp));
+        NothingMusicArtView art = new NothingMusicArtView(context, audio);
+        media.addView(art, new LinearLayout.LayoutParams(-1, 0, 1f));
         LinearLayout controls = row();
+        controls.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         addMediaControl(controls, "‹", KeyEvent.KEYCODE_MEDIA_PREVIOUS);
         addMediaControl(controls, "▶", KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
         addMediaControl(controls, "›", KeyEvent.KEYCODE_MEDIA_NEXT);
-        media.addView(controls, new LinearLayout.LayoutParams(-1, dp(24)));
-        // Let the media card and both sliders share the entire vertical space
-        // left between the top controls and notification dock. Fixed 114dp rails
-        // left unused space on taller screens and clipped the sliders on others.
-        LinearLayout.LayoutParams mediaParams = new LinearLayout.LayoutParams(0, -1, 1.15f);
-        mediaParams.rightMargin = dp(5);
+        LinearLayout.LayoutParams ctrlP = new LinearLayout.LayoutParams(-1, dp(sc(32)));
+        ctrlP.topMargin = dp(6);
+        media.addView(controls, ctrlP);
+
+        LinearLayout.LayoutParams mediaParams = new LinearLayout.LayoutParams(0, -1, 1.06f);
+        mediaParams.rightMargin = dp(10);
         middle.addView(media, mediaParams);
 
         LinearLayout sliders = row();
-        DotSlider volume = new DotSlider(context, controller.getVolumePercent(), "VOL", false);
-        DotSlider bright = new DotSlider(context, controller.getBrightnessPercent(), "BRI", true);
+        sliders.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        sliders.setGravity(Gravity.FILL_VERTICAL);
+        sliders.setMinimumHeight(dp(minMidDp));
+        DotSlider volume = new DotSlider(context, controller.getVolumePercent(), false, minMidDp, pal);
+        volume.setContentDescription("Volume");
+        DotSlider bright = new DotSlider(context, controller.getBrightnessPercent(), true, minMidDp, pal);
+        bright.setContentDescription("Brightness");
         volume.setListener(new DotSlider.Listener() {
             @Override public void onValueChanged(int value) { controller.setVolumePercent(value); }
         });
         bright.setListener(new DotSlider.Listener() {
-            @Override public void onValueChanged(int value) { controller.setBrightnessPercent(value); }
+            @Override public void onValueChanged(int value) { applyBrightness(value); }
         });
+        // Real 14dp separation between the two vertical sliders (7dp + 7dp) in LTR.
         LinearLayout.LayoutParams v = new LinearLayout.LayoutParams(0, -1, 1f);
         v.rightMargin = dp(7);
         sliders.addView(volume, v);
         LinearLayout.LayoutParams b = new LinearLayout.LayoutParams(0, -1, 1f);
         b.leftMargin = dp(7);
         sliders.addView(bright, b);
-        middle.addView(sliders, new LinearLayout.LayoutParams(0, -1, 0.85f));
-        add(root, middle, -1, 0, 1f, 0, 0, 0, 0);
+        middle.addView(sliders, new LinearLayout.LayoutParams(0, -1, 0.94f));
+        add(root, middle, -1, 0, 1f, 0, 0, 0, sc(10));
 
         addNotificationDock(root);
     }
 
     private void addSplitSlider(LinearLayout root, final boolean isBrightness,
                                 String sideGlyph, String label) {
+        int sliderH = sc(ONE_UI_SLIDER_DP);
         LinearLayout row = row();
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         final int value = isBrightness ? controller.getBrightnessPercent() : controller.getVolumePercent();
-        SeekBar seek = horizontalSlider(WHITE, Color.rgb(30, 41, 59), value);
-        seek.setContentDescription(label);
-        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                if (!fromUser) return;
-                if (isBrightness) controller.setBrightnessPercent(progress);
-                else controller.setVolumePercent(progress);
+        OemHorizontalSlider slider = new OemHorizontalSlider(
+                context, OemHorizontalSlider.STYLE_ONE_UI, isBrightness, value, sliderH, pal);
+        slider.setContentDescription(label);
+        slider.setListener(new OemHorizontalSlider.Listener() {
+            @Override public void onValueChanged(int next) {
+                if (isBrightness) applyBrightness(next);
+                else controller.setVolumePercent(next);
             }
-            @Override public void onStartTrackingTouch(SeekBar bar) { }
-            @Override public void onStopTrackingTouch(SeekBar bar) { }
         });
-        add(row, seek, 0, 32, 1, 0, 0, 0, 6);
-        View side = circle(sideGlyph, Color.rgb(51, 65, 85), WHITE, 32, 15);
+        // Uniform slider height across both Brightness and Volume rows.
+        add(row, slider, 0, sliderH, 1f, 0, 0, 8, 0);
+        View side = circle(sideGlyph, pal.dark ? pal.pillInactive : pal.tileInactive,
+                pal.text, sliderH, pal.focus);
         side.setContentDescription(isBrightness ? "Sleep mode" : "Mute");
         side.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { dispatch(isBrightness ? "sleep" : "sound"); }
         });
-        add(row, side, 32, 32, 0, 0, 0, 0, 0);
-        add(root, row, -1, 32, 0, 0, 7, 0, 0);
+        add(row, side, sliderH, sliderH, 0, 0, 0, 0, 0);
+        add(root, row, -1, sliderH, 0, 0, 0, 0, isBrightness ? sc(10) : 0);
     }
 
     private void addNotificationDock(LinearLayout root) {
-        LinearLayout card = new LinearLayout(context);
+        final int cardBg = pal.card;
+        final int restingBorder = pal.dark ? 0 : pal.border;
+        final int focusBorder = pal.focus;
+        final LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(7), dp(5), dp(7), dp(5));
-        card.setBackground(round(NOTHING_CARD, 15, 0));
+        card.setPadding(dp(10), dp(sc(8)), dp(10), dp(sc(8)));
+        card.setBackground(round(cardBg, 18, restingBorder));
+        card.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override public void onFocusChange(View v, boolean focused) {
+                v.setBackground(round(cardBg, 18, focused ? focusBorder : restingBorder));
+            }
+        });
         TextView title = new TextView(context);
         title.setText("NOTIFICATIONS");
-        title.setTextColor(WHITE);
-        title.setTextSize(9);
+        title.setTextColor(pal.text);
+        title.setTextSize(10);
         title.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        card.addView(title, new LinearLayout.LayoutParams(-1, dp(15)));
+        card.addView(title, new LinearLayout.LayoutParams(-1, dp(sc(16))));
 
         LinearLayout icons = row();
         icons.setGravity(Gravity.CENTER);
         List<NotificationBridgeService.NotificationItem> items = NotificationBridgeService.snapshot();
         int count = Math.min(5, items.size());
+        int slotH = sc(40);
+        int iconDim = sc(32);
         for (int i = 0; i < 5; i++) {
             FrameLayout slot = new FrameLayout(context);
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(30), 1f);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(slotH), 1f);
             p.setMargins(dp(2), 0, dp(2), 0);
             icons.addView(slot, p);
             if (i < count) {
@@ -304,58 +647,97 @@ public final class QinsuiQuickSettingsManager {
                 try { appIcon.setImageDrawable(context.getPackageManager().getApplicationIcon(item.packageName)); }
                 catch (Exception ignored) { appIcon.setImageResource(android.R.drawable.sym_def_app_icon); }
                 appIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                slot.addView(appIcon, new FrameLayout.LayoutParams(dp(25), dp(25), Gravity.CENTER));
+                slot.addView(appIcon, new FrameLayout.LayoutParams(dp(iconDim), dp(iconDim), Gravity.CENTER));
                 View dot = new View(context);
                 dot.setBackground(round(RED, 5, 0));
                 FrameLayout.LayoutParams dotParams = new FrameLayout.LayoutParams(dp(6), dp(6), Gravity.RIGHT | Gravity.TOP);
                 slot.addView(dot, dotParams);
                 slot.setContentDescription(item.title);
                 slot.setFocusable(true);
+                slot.setFocusableInTouchMode(false);
+                slot.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                    @Override public void onFocusChange(View v, boolean focused) {
+                        v.setBackground(focused ? round(0x00000000, 14, RED) : null);
+                    }
+                });
                 slot.setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View v) { if (listener != null) listener.onOpenNotifications(); }
                 });
-            } else {
-                // Keep unused notification slots empty; do not draw fake add/plus icons.
             }
+            // Unused slots intentionally stay empty (never draw placeholder '+' icons).
         }
-        card.addView(icons, new LinearLayout.LayoutParams(-1, dp(31)));
+        LinearLayout.LayoutParams iconsP = new LinearLayout.LayoutParams(-1, dp(slotH + 2));
+        iconsP.topMargin = dp(sc(4));
+        card.addView(icons, iconsP);
         card.setFocusable(true);
+        card.setFocusableInTouchMode(false);
         card.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { if (listener != null) listener.onOpenNotifications(); }
         });
-        add(root, card, -1, 56, 0, 0, 0, 0, 0);
+        add(root, card, -1, sc(78), 0, 0, 0, 0, 0);
     }
 
-    private void addMediaBar(LinearLayout root, int background, int accent, int height, boolean mono) {
+    private void addMediaBar(LinearLayout root, final int background, int accent, int height) {
+        final int restBorder = pal.dark ? 0 : pal.border;
+        final int focusBorder = pal.focus;
         LinearLayout bar = row();
+        bar.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(dp(9), dp(3), dp(8), dp(3));
-        bar.setBackground(round(background, 12, 0));
+        bar.setPadding(dp(10), dp(6), dp(10), dp(6));
+        bar.setBackground(round(background, 18, restBorder));
+
+        FrameLayout artBadge = new FrameLayout(context);
+        artBadge.setBackground(round(pal.badgeBg, 10, 0));
+        QinsGlyphView note = new QinsGlyphView(context, "media", accent);
+        note.setVisualStyle("pixel");
+        artBadge.addView(note, new FrameLayout.LayoutParams(dp(16), dp(16), Gravity.CENTER));
+        int badgeDim = Math.max(26, height - 16);
+        LinearLayout.LayoutParams badgeP = new LinearLayout.LayoutParams(dp(badgeDim), dp(badgeDim));
+        badgeP.rightMargin = dp(10);
+        bar.addView(artBadge, badgeP);
+
         TextView title = new TextView(context);
-        title.setText("נגן מוזיקה");
-        title.setTextColor(Color.rgb(216, 230, 223));
-        title.setTextSize(10);
+        title.setText(isHebrewLocale() ? "נגן מוזיקה" : "Music");
+        title.setTextColor(pal.text);
+        title.setTextSize(11);
+        title.setSingleLine(true);
+        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+
         TextView play = new TextView(context);
         play.setText("▶");
         play.setTextColor(accent);
         play.setTextSize(17);
         play.setGravity(Gravity.CENTER);
-        bar.addView(play, new LinearLayout.LayoutParams(dp(24), -1));
+        bar.addView(play, new LinearLayout.LayoutParams(dp(28), -1));
+
         bar.setFocusable(true);
+        bar.setFocusableInTouchMode(false);
+        bar.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override public void onFocusChange(View v, boolean focused) {
+                v.setBackground(round(background, 18, focused ? focusBorder : restBorder));
+            }
+        });
         bar.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { dispatch("media"); }
         });
-        add(root, bar, -1, height, 0, 0, 4, 0, 0);
+        add(root, bar, -1, height, 0, 0, 0, 0, 0);
     }
 
     private void addMediaControl(LinearLayout row, String glyph, final int key) {
+        final int focusFill = pal.dark ? 0x33FFFFFF : 0x1F000000;
         TextView button = new TextView(context);
         button.setText(glyph);
-        button.setTextColor(WHITE);
-        button.setTextSize(15);
+        button.setTextColor(pal.text);
+        button.setTextSize(18);
         button.setGravity(Gravity.CENTER);
         button.setFocusable(true);
+        button.setFocusableInTouchMode(false);
+        button.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override public void onFocusChange(View v, boolean focused) {
+                v.setBackground(focused ? round(focusFill, 8, RED) : null);
+            }
+        });
         button.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 NotificationBridgeService.sendMediaKey(context, key);
@@ -364,136 +746,158 @@ public final class QinsuiQuickSettingsManager {
         row.addView(button, new LinearLayout.LayoutParams(0, -1, 1f));
     }
 
-    private View dualPill(String title, boolean active, String on, String off,
+    private View dualPill(String glyphKey, String title, boolean active, String on, String off,
                           int activeColor, int inactiveColor, final Runnable action) {
-        LinearLayout pill = new LinearLayout(context);
-        pill.setOrientation(LinearLayout.VERTICAL);
-        pill.setGravity(Gravity.CENTER_VERTICAL);
-        pill.setPadding(dp(7), dp(3), dp(5), dp(3));
-        pill.setBackground(round(active ? activeColor : inactiveColor, 21, 0));
-        TextView heading = new TextView(context);
-        heading.setText(title);
-        heading.setTextSize(9);
-        heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        heading.setTextColor(active ? FOREST : WHITE);
-        TextView state = new TextView(context);
-        state.setText(active ? on : off);
-        state.setTextSize(8);
-        state.setTextColor(active ? FOREST : WHITE);
-        pill.addView(heading);
-        pill.addView(state);
-        pill.setFocusable(true);
-        pill.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { action.run(); }
-        });
-        return pill;
-    }
-
-    private View topPill(String label, boolean active, boolean wifi, final Runnable action) {
+        final int fillColor = active ? activeColor : inactiveColor;
+        final int restBorder = (!active && !pal.dark) ? pal.border : 0;
+        final int focusBorder = pal.focus;
         LinearLayout pill = new LinearLayout(context);
         pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         pill.setGravity(Gravity.CENTER_VERTICAL);
-        pill.setPadding(dp(4), dp(3), dp(6), dp(3));
-        pill.setBackground(round(Color.rgb(230, 236, 245), 20, Color.rgb(205, 215, 230)));
-        View icon = circle(wifi ? "◉" : "ᛒ", active ? NAVY : WHITE,
-                active ? WHITE : NAVY, 28, 14);
-        pill.addView(icon, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        pill.setPadding(dp(11), dp(6), dp(10), dp(6));
+        pill.setBackground(round(fillColor, 28, restBorder));
+
+        QinsGlyphView glyph = new QinsGlyphView(context, glyphKey, active ? pal.textOnActive : pal.text);
+        glyph.setVisualStyle("pixel");
+        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(dp(20), dp(20));
+        gp.rightMargin = dp(8);
+        pill.addView(glyph, gp);
+
+        LinearLayout textCol = new LinearLayout(context);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+        textCol.setGravity(Gravity.CENTER_VERTICAL);
+        TextView heading = new TextView(context);
+        heading.setText(title);
+        heading.setTextSize(11);
+        heading.setSingleLine(true);
+        heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        heading.setTextColor(active ? pal.textOnActive : pal.text);
+        TextView state = new TextView(context);
+        state.setText(active ? on : off);
+        state.setTextSize(9);
+        state.setSingleLine(true);
+        state.setTextColor(active ? pal.textOnActive : pal.muted);
+        textCol.addView(heading);
+        textCol.addView(state);
+        pill.addView(textCol, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        pill.setFocusable(true);
+        pill.setFocusableInTouchMode(false);
+        pill.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override public void onFocusChange(View v, boolean focused) {
+                v.setBackground(round(fillColor, 28, focused ? focusBorder : restBorder));
+            }
+        });
+        pill.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { animatePixelPress(v, action); }
+        });
+        return pill;
+    }
+
+    private View topPill(String label, final boolean active, boolean wifi, final Runnable action) {
+        final int pillBg = active ? pal.tileActive : pal.pillInactive;
+        final int defaultBorder = pal.dark
+                ? (active ? Color.rgb(185, 210, 245) : Color.rgb(52, 74, 108))
+                : (active ? pal.tileActive : pal.border);
+        final int focusBorder = pal.focus;
+        int iconCircle = sc(36);
+        LinearLayout pill = new LinearLayout(context);
+        pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setPadding(dp(6), dp(4), dp(8), dp(4));
+        pill.setBackground(round(pillBg, 26, defaultBorder));
+        int badgeCircleBg = active ? pal.badgeBg : pal.tileInactive;
+        int badgeIconTint = active ? WHITE : pal.text;
+        View icon = circle(wifi ? "wifi" : "bluetooth",
+                badgeCircleBg, badgeIconTint, iconCircle, pal.focus);
+        icon.setFocusable(false);
+        pill.addView(icon, new LinearLayout.LayoutParams(dp(iconCircle), dp(iconCircle)));
         TextView text = new TextView(context);
         text.setText(label);
-        text.setTextColor(NAVY);
-        text.setTextSize(9);
+        text.setTextColor(active ? pal.textOnActive : pal.text);
+        text.setTextSize(11);
+        text.setSingleLine(true);
         text.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        LinearLayout.LayoutParams t = new LinearLayout.LayoutParams(-2, -2);
-        t.leftMargin = dp(5);
+        LinearLayout.LayoutParams t = new LinearLayout.LayoutParams(0, -2, 1f);
+        t.leftMargin = dp(7);
         pill.addView(text, t);
         pill.setFocusable(true);
+        pill.setFocusableInTouchMode(false);
+        pill.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override public void onFocusChange(View v, boolean focused) {
+                v.setBackground(round(pillBg, 26, focused ? focusBorder : defaultBorder));
+            }
+        });
         pill.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { action.run(); }
         });
         return pill;
     }
 
-    private SeekBar horizontalSlider(int fillColor, int trackColor, int value) {
-        SeekBar seek = new SeekBar(context);
-        seek.setMax(100);
-        seek.setProgress(Math.max(0, Math.min(100, value)));
-        seek.setPadding(dp(7), 0, dp(7), 0);
-        seek.setFocusable(true);
-        seek.setFocusableInTouchMode(false);
-        GradientDrawable track = new GradientDrawable();
-        track.setColor(trackColor);
-        track.setCornerRadius(dp(20));
-        track.setSize(dp(1), dp(7));
-        GradientDrawable fill = new GradientDrawable();
-        fill.setColor(fillColor);
-        fill.setCornerRadius(dp(20));
-        fill.setSize(dp(1), dp(7));
-        LayerDrawable layers = new LayerDrawable(new android.graphics.drawable.Drawable[] {
-                track, new ClipDrawable(fill, Gravity.LEFT, ClipDrawable.HORIZONTAL)
-        });
-        layers.setId(0, android.R.id.background);
-        layers.setId(1, android.R.id.progress);
-        seek.setProgressDrawable(layers);
-        // OEM slider grip: a short vertical line on a horizontal rail.
-        // Keep identical grip and track metrics for Pixel and One UI.
-        GradientDrawable thumb = new GradientDrawable();
-        thumb.setShape(GradientDrawable.RECTANGLE);
-        thumb.setColor(fillColor);
-        thumb.setCornerRadius(dp(3));
-        thumb.setSize(dp(4), dp(18));
-        seek.setThumb(thumb);
-        seek.setThumbOffset(dp(2));
-        seek.setMinimumHeight(dp(28));
-        seek.setMaxHeight(dp(28));
-        return seek;
-    }
-
-    private View circle(String glyph, final int background, int foreground, int size, int textSize) {
+    private View circle(String glyphOrKey, final int background, int foreground, final int size,
+                        final int focusStrokeColor) {
         FrameLayout tile = new FrameLayout(context);
         tile.setFocusable(true);
         tile.setFocusableInTouchMode(false);
         tile.setBackground(round(background, size / 2, 0));
-        tile.setContentDescription(glyph);
-        QinsGlyphView icon = new QinsGlyphView(context, glyphName(glyph), foreground);
+        tile.setContentDescription(glyphOrKey);
+        QinsGlyphView icon = new QinsGlyphView(context, glyphName(glyphOrKey), foreground);
         icon.setVisualStyle(visualStyle);
+        int iconDim = Math.max(16, Math.min(26, Math.round(size * 0.46f)));
         FrameLayout.LayoutParams iconParams = new FrameLayout.LayoutParams(
-                dp(Math.max(16, Math.min(22, size - 10))),
-                dp(Math.max(16, Math.min(22, size - 10))), Gravity.CENTER);
+                dp(iconDim), dp(iconDim), Gravity.CENTER);
         tile.addView(icon, iconParams);
         tile.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override public void onFocusChange(View v, boolean focused) {
-                v.setBackground(round(background, size / 2, focused ? BLUE : 0));
+                v.setBackground(round(background, size / 2, focused ? focusStrokeColor : 0));
             }
         });
         return tile;
     }
 
-    private String glyphName(String glyph) {
-        if ("◉".equals(glyph)) return "wifi";
-        if ("ᛒ".equals(glyph)) return "bluetooth";
-        if ("◷".equals(glyph)) return "clock";
-        if ("⌖".equals(glyph)) return "location";
-        if ("✈".equals(glyph)) return "airplane";
-        if ("☼".equals(glyph) || "☾".equals(glyph)) return "brightness";
-        if ("⚙".equals(glyph)) return "settings";
-        if ("▶".equals(glyph)) return "media";
-        if ("✉".equals(glyph)) return "notifications";
-        if ("⌂".equals(glyph)) return "home";
-        if ("♧".equals(glyph) || "◖".equals(glyph)) return "sound";
-        if ("▦".equals(glyph) || "···".equals(glyph)) return "apps";
-        if ("+".equals(glyph)) return "add";
+    public static String glyphForActionKey(String key) {
+        if ("wifi".equals(key) || "◉".equals(key)) return "wifi";
+        if ("bluetooth".equals(key) || "ᛒ".equals(key)) return "bluetooth";
+        if ("clock".equals(key) || "◷".equals(key)) return "clock";
+        if ("location".equals(key) || "⌖".equals(key)) return "location";
+        if ("airplane".equals(key) || "✈".equals(key)) return "airplane";
+        if ("brightness".equals(key) || "☼".equals(key)) return "brightness";
+        if ("dark_mode".equals(key) || "dark-mode".equals(key) || "☾".equals(key)) return "dark-mode";
+        if ("settings".equals(key) || "⚙".equals(key)) return "settings";
+        if ("media".equals(key) || "▶".equals(key)) return "media";
+        if ("notifications".equals(key) || "✉".equals(key)) return "notifications";
+        if ("home".equals(key) || "⌂".equals(key)) return "home";
+        if ("sound".equals(key) || "volume".equals(key) || "♧".equals(key) || "◖".equals(key)) return "sound";
+        if ("apps".equals(key) || "▦".equals(key) || "···".equals(key)) return "apps";
+        if ("flashlight".equals(key)) return "flashlight";
+        if ("hotspot".equals(key)) return "hotspot";
+        if ("dnd".equals(key)) return "dnd";
+        if ("theme".equals(key) || "palette".equals(key)) return "palette";
+        if ("+".equals(key)) return "add";
         return "settings";
+    }
+
+    private String glyphName(String glyph) {
+        if ("sound".equals(glyph)) {
+            int mode = controller.getRingerMode();
+            if (mode == AudioManager.RINGER_MODE_SILENT) return "sound-muted";
+            if (mode == AudioManager.RINGER_MODE_VIBRATE) return "sound-vibrate";
+            return "sound";
+        }
+        return glyphForActionKey(glyph);
     }
 
     private void buildSafeFallback(LinearLayout root) {
         root.setPadding(dp(8), dp(8), dp(8), dp(8));
         String[] labels = {"Wi-Fi", "Bluetooth", "Sound", "Settings", "Brightness", "Apps"};
-        String[] glyphs = {"◉", "ᛒ", "◖", "⚙", "☼", "▦"};
         String[] actions = {"wifi", "bluetooth", "sound", "settings", "brightness", "apps"};
         for (int i = 0; i < labels.length; i++) {
             final String action = actions[i];
             LinearLayout item = row();
-            View icon = circle(glyphs[i], NOTHING_CARD, WHITE, 36, 16);
+            View icon = circle(action, NOTHING_CARD, WHITE, 36, BLUE);
+            icon.setFocusable(false);
             add(item, icon, 36, 36, 0, 0, 0, 8, 0);
             TextView label = new TextView(context);
             label.setText(labels[i]);
@@ -501,6 +905,7 @@ public final class QinsuiQuickSettingsManager {
             label.setTextSize(12);
             add(item, label, 0, 36, 1, 0, 0, 0, 0);
             item.setFocusable(true);
+            item.setFocusableInTouchMode(false);
             item.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) { dispatch(action); }
             });
@@ -530,7 +935,7 @@ public final class QinsuiQuickSettingsManager {
         shape.setShape(GradientDrawable.RECTANGLE);
         shape.setColor(color);
         shape.setCornerRadius(dp(radius));
-        if (stroke != 0) shape.setStroke(dp(1), stroke);
+        if (stroke != 0) shape.setStroke(dp(2), stroke);
         return shape;
     }
 
@@ -556,88 +961,492 @@ public final class QinsuiQuickSettingsManager {
         return (int) (value * context.getResources().getDisplayMetrics().density + 0.5f);
     }
 
-    /** D-pad friendly vertical Nothing-style slider, with a dotted active fill. */
-    private static final class DotSlider extends View {
+    /**
+     * Pure-Canvas API-19 horizontal slider for Android 17 (Pixel) and One UI 8 (Samsung).
+     * Avoids Android 4.4 SeekBar drawable scaling bugs, avoids API-29 setMaxHeight(),
+     * and enforces consistent LTR progression so Hebrew RTL never reverses brightness.
+     */
+    private static final class OemHorizontalSlider extends View {
+        static final int STYLE_PIXEL = 0;
+        static final int STYLE_ONE_UI = 1;
+
         interface Listener { void onValueChanged(int value); }
-        private final Paint track = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint dots = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint focus = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final String label;
-        private final boolean brightness;
+
+        private final int style;
+        private final boolean isBrightness;
+        private final int desiredHeightDp;
+        private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint railPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint gripPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint iconPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint focusPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private int value;
         private Listener listener;
 
-        DotSlider(Context context, int value, String label, boolean brightness) {
+        OemHorizontalSlider(Context context, int style, boolean isBrightness, int value, int desiredHeightDp,
+                            OemPalette pal) {
             super(context);
+            this.style = style;
+            this.isBrightness = isBrightness;
+            this.desiredHeightDp = desiredHeightDp;
             this.value = Math.max(0, Math.min(100, value));
-            this.label = label;
-            this.brightness = brightness;
+            setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             setFocusable(true);
             setFocusableInTouchMode(false);
-            setLayerType(View.LAYER_TYPE_SOFTWARE, null);
-            track.setColor(Color.rgb(36, 36, 39));
-            fill.setColor(Color.rgb(229, 229, 234));
-            dots.setColor(NOTHING_CARD);
-            focus.setColor(RED);
-            focus.setStyle(Paint.Style.STROKE);
-            focus.setStrokeWidth(dp(context, 2));
-            labelPaint.setColor(WHITE);
-            labelPaint.setTextSize(dp(context, 8));
-            labelPaint.setTypeface(Typeface.MONOSPACE);
+            setClickable(true);
+            trackPaint.setColor(pal.sliderTrack);
+            railPaint.setColor(pal.sliderRail);
+            fillPaint.setColor(pal.tileActive);
+            gripPaint.setColor(style == STYLE_PIXEL ? pal.focus : (pal.dark ? pal.badgeBg : WHITE));
+            iconPaint.setColor(pal.textOnActive);
+            focusPaint.setColor(pal.focus);
+            iconPaint.setStrokeCap(Paint.Cap.ROUND);
+            iconPaint.setStrokeJoin(Paint.Join.ROUND);
+            focusPaint.setStyle(Paint.Style.STROKE);
+            focusPaint.setStrokeWidth(dp(context, 2));
         }
 
         void setListener(Listener listener) { this.listener = listener; }
 
+        @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int desiredHeight = dp(getContext(), desiredHeightDp);
+            int width = resolveSize(dp(getContext(), 200), widthMeasureSpec);
+            int height = resolveSize(desiredHeight, heightMeasureSpec);
+            setMeasuredDimension(width, height);
+        }
+
         @Override public boolean onKeyDown(int keyCode, KeyEvent event) {
-            if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-                setValue(value + 5); return true;
+            // Physical RIGHT always increases and LEFT always decreases, matching
+            // the left-to-right visual bar even under Hebrew RTL locale.
+            if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                setValue(value + 5);
+                return true;
             }
-            if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
-                setValue(value - 5); return true;
+            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+                setValue(value - 5);
+                return true;
             }
             return super.onKeyDown(keyCode, event);
         }
 
         @Override public boolean onTouchEvent(MotionEvent event) {
-            if (event.getAction() == MotionEvent.ACTION_DOWN || event.getAction() == MotionEvent.ACTION_MOVE) {
-                float pct = 1f - (event.getY() / Math.max(1f, getHeight()));
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE) {
+                ViewParent parent = getParent();
+                if (parent != null) parent.requestDisallowInterceptTouchEvent(true);
+                float pad = dp(getContext(), 6);
+                float usable = Math.max(1f, getWidth() - pad * 2f);
+                float pct = (event.getX() - pad) / usable;
                 setValue(Math.round(pct * 100f));
                 return true;
             }
-            return event.getAction() == MotionEvent.ACTION_UP || super.onTouchEvent(event);
+            return action == MotionEvent.ACTION_UP || super.onTouchEvent(event);
         }
 
         private void setValue(int next) {
-            value = Math.max(0, Math.min(100, next));
+            int minValue = isBrightness ? 1 : 0;
+            int clamped = Math.max(minValue, Math.min(100, next));
+            if (clamped == value) return;
+            value = clamped;
             if (listener != null) listener.onValueChanged(value);
             invalidate();
         }
 
         @Override protected void onDraw(Canvas canvas) {
-            float w = getWidth(), h = getHeight();
+            float w = getWidth();
+            float h = getHeight();
+            if (w <= 0 || h <= 0) return;
             float inset = dp(getContext(), 2);
-            RectF all = new RectF(inset, inset, w - inset, h - inset);
-            float radius = w / 2f;
-            canvas.drawRoundRect(all, radius, radius, track);
-            float top = h * (1f - value / 100f);
-            canvas.save();
-            canvas.clipRect(0, top, w, h);
-            canvas.drawRoundRect(all, radius, radius, fill);
-            for (float y = top + dp(getContext(), 5); y < h - dp(getContext(), 12); y += dp(getContext(), 6)) {
-                for (float x = dp(getContext(), 5); x < w - dp(getContext(), 3); x += dp(getContext(), 6)) {
-                    canvas.drawCircle(x, y, dp(getContext(), 1), dots);
+            float barTop = inset;
+            float barBottom = h - inset;
+            float barHeight = Math.max(dp(getContext(), 20), barBottom - barTop);
+            float cy = (barTop + barBottom) / 2f;
+            float left = inset;
+            float right = w - inset;
+            float usableWidth = Math.max(1f, right - left);
+            float fraction = value / 100f;
+
+            if (style == STYLE_PIXEL) {
+                // Authentic Android 16/17 Material 3 Expressive slider:
+                // Full-pill left end + softened 8dp right corners next to a tall vertical handle,
+                // separated cleanly from a thinner rounded right track pill with an end-stop dot.
+                float gripW = dp(getContext(), 4);
+                float gap = dp(getContext(), 4.5f);
+                float minFill = Math.min(usableWidth * 0.36f, barHeight * 0.92f);
+                float maxGripCenter = right - gripW / 2f;
+                float minGripCenter = left + minFill + gap + gripW / 2f;
+                float gripCenter = minGripCenter + (maxGripCenter - minGripCenter) * fraction;
+                float fillRight = Math.max(left + minFill, gripCenter - gap - gripW / 2f);
+                float trackLeft = gripCenter + gripW / 2f + gap;
+                float pillRadius = barHeight / 2f;
+                float innerCorner = dp(getContext(), 8);
+
+                // Right thinner rounded track pill + subtle circular end-stop dot
+                if (trackLeft < right - dp(getContext(), 6)) {
+                    float trackH = Math.max(dp(getContext(), 14), barHeight * 0.42f);
+                    RectF trackRect = new RectF(trackLeft, cy - trackH / 2f, right, cy + trackH / 2f);
+                    Path trackPath = new Path();
+                    float trackOuterR = trackH / 2f;
+                    float trackInnerR = Math.min(dp(getContext(), 5), trackOuterR);
+                    trackPath.addRoundRect(trackRect, new float[] {
+                            trackInnerR, trackInnerR, trackOuterR, trackOuterR,
+                            trackOuterR, trackOuterR, trackInnerR, trackInnerR
+                    }, Path.Direction.CW);
+                    canvas.drawPath(trackPath, trackPaint);
+                    float stopDotR = dp(getContext(), 2.2f);
+                    float stopDotCx = right - trackOuterR;
+                    if (stopDotCx - stopDotR > trackLeft + dp(getContext(), 2)) {
+                        canvas.drawCircle(stopDotCx, cy, stopDotR, railPaint);
+                    }
+                }
+
+                // Active M3E fill segment: full semicircle left, softened 8dp corners right
+                RectF fillRect = new RectF(left, barTop, fillRight, barBottom);
+                Path fillPath = new Path();
+                fillPath.addRoundRect(fillRect, new float[] {
+                        pillRadius, pillRadius, innerCorner, innerCorner,
+                        innerCorner, innerCorner, pillRadius, pillRadius
+                }, Path.Direction.CW);
+                canvas.drawPath(fillPath, fillPaint);
+
+                // Sun icon inside the active fill near the left/inner balance
+                float iconR = Math.min(barHeight * 0.24f, dp(getContext(), 7));
+                float iconCx = Math.max(left + barHeight * 0.48f, fillRight - dp(getContext(), 18));
+                drawSunIcon(canvas, iconCx, cy, iconR, iconPaint, getContext());
+
+                // Tall crisp vertical handle pill
+                float gripH = barHeight;
+                RectF gripRect = new RectF(gripCenter - gripW / 2f, cy - gripH / 2f,
+                        gripCenter + gripW / 2f, cy + gripH / 2f);
+                canvas.drawRoundRect(gripRect, gripW / 2f, gripW / 2f, gripPaint);
+
+                if (isFocused()) {
+                    RectF focusRect = new RectF(inset, inset, w - inset, h - inset);
+                    canvas.drawRoundRect(focusRect, pillRadius, pillRadius, focusPaint);
+                }
+            } else {
+                // One UI 8 / Samsung: thick, chunky uniform-height rounded pill with smooth fill,
+                // embedded sun/speaker icon on the left, and clean vertical grip bar.
+                float pillRadius = barHeight / 2f;
+                RectF trackRect = new RectF(left, barTop, right, barBottom);
+                canvas.drawRoundRect(trackRect, pillRadius, pillRadius, trackPaint);
+
+                float minFill = Math.min(usableWidth, barHeight);
+                float fillRight = left + minFill + (usableWidth - minFill) * fraction;
+                RectF fillRect = new RectF(left, barTop, fillRight, barBottom);
+                canvas.drawRoundRect(fillRect, pillRadius, pillRadius, fillPaint);
+
+                // Embedded icon on left side of thick pill
+                float iconCx = left + barHeight * 0.48f;
+                float iconR = Math.min(barHeight * 0.24f, dp(getContext(), 8));
+                if (isBrightness) {
+                    drawSunIcon(canvas, iconCx, cy, iconR, iconPaint, getContext());
+                } else {
+                    drawSpeakerIcon(canvas, iconCx, cy, iconR, iconPaint, getContext());
+                }
+
+                // Subtle narrow vertical grip bar near the active edge
+                float gripW = dp(getContext(), 3.2f);
+                float gripH = barHeight * 0.46f;
+                float gripX = Math.max(iconCx + iconR + dp(getContext(), 7),
+                        fillRight - dp(getContext(), 9));
+                if (gripX + gripW / 2f < fillRight - dp(getContext(), 2f)) {
+                    RectF gripRect = new RectF(gripX - gripW / 2f, cy - gripH / 2f,
+                            gripX + gripW / 2f, cy + gripH / 2f);
+                    canvas.drawRoundRect(gripRect, gripW / 2f, gripW / 2f, gripPaint);
+                }
+
+                if (isFocused()) {
+                    canvas.drawRoundRect(trackRect, pillRadius, pillRadius, focusPaint);
                 }
             }
+        }
+
+        private static int dp(Context context, float value) {
+            return (int) (value * context.getResources().getDisplayMetrics().density + 0.5f);
+        }
+    }
+
+    /**
+     * Lightweight Canvas red dot-matrix music artwork for Nothing OS 5 media card.
+     * Gently animates its red dot-matrix pulse/equalizer when music is actively playing.
+     */
+    private static final class NothingMusicArtView extends View {
+        private final Paint dimDot = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint litDot = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint pulseDot = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint brightDot = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final AudioManager audioManager;
+        private int animTick = 0;
+        private boolean tickerRunning = false;
+
+        // 7x7 dot-matrix musical note pattern
+        private static final int[] NOTE_MASK = new int[] {
+                0b0011111,
+                0b0010001,
+                0b0010001,
+                0b0010001,
+                0b0110011,
+                0b1110111,
+                0b0100010
+        };
+
+        private final Runnable ticker = new Runnable() {
+            @Override public void run() {
+                if (!tickerRunning) return;
+                if (isMusicPlaying()) {
+                    animTick = (animTick + 1) % 12;
+                    invalidate();
+                    postDelayed(this, 200);
+                } else {
+                    // Check occasionally in case playback starts while the shade stays open.
+                    postDelayed(this, 1000);
+                }
+            }
+        };
+
+        NothingMusicArtView(Context context, AudioManager audioManager) {
+            super(context);
+            this.audioManager = audioManager;
+            dimDot.setColor(Color.rgb(66, 20, 24));
+            litDot.setColor(RED);
+            pulseDot.setColor(Color.rgb(255, 68, 76));
+            brightDot.setColor(WHITE);
+        }
+
+        private boolean isMusicPlaying() {
+            try {
+                if (audioManager != null && audioManager.isMusicActive()) return true;
+            } catch (RuntimeException ignored) { }
+            try {
+                List<NotificationBridgeService.NotificationItem> items = NotificationBridgeService.snapshot();
+                for (int i = 0; i < items.size(); i++) {
+                    if (items.get(i).media) return true;
+                }
+            } catch (RuntimeException ignored) { }
+            return false;
+        }
+
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            tickerRunning = true;
+            removeCallbacks(ticker);
+            postDelayed(ticker, 200);
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            tickerRunning = false;
+            removeCallbacks(ticker);
+            super.onDetachedFromWindow();
+        }
+
+        @Override protected void onWindowVisibilityChanged(int visibility) {
+            super.onWindowVisibilityChanged(visibility);
+            if (visibility == VISIBLE) {
+                tickerRunning = true;
+                removeCallbacks(ticker);
+                postDelayed(ticker, 200);
+            } else {
+                tickerRunning = false;
+                removeCallbacks(ticker);
+            }
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            float w = getWidth();
+            float h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            int cols = 9;
+            int rows = 9;
+            float cell = Math.min(w / cols, h / rows);
+            float baseRadius = Math.max(1.4f, cell * 0.30f);
+            float startX = (w - cell * cols) / 2f + cell / 2f;
+            float startY = (h - cell * rows) / 2f + cell / 2f;
+            boolean playing = isMusicPlaying();
+            for (int r = 0; r < rows; r++) {
+                for (int c = 0; c < cols; c++) {
+                    boolean inNote = r >= 1 && r <= 7 && c >= 1 && c <= 7 &&
+                            ((NOTE_MASK[r - 1] >> (6 - (c - 1))) & 1) == 1;
+                    if (inNote) {
+                        float nr = playing && ((animTick + c) % 4 == 0) ? baseRadius * 1.12f : baseRadius;
+                        canvas.drawCircle(startX + c * cell, startY + r * cell, nr, brightDot);
+                    } else if (playing) {
+                        // Subtle traveling red equalizer wave behind the note during playback.
+                        int barHeight = 2 + ((animTick * 2 + c * 3) % 6);
+                        int rowFromBottom = (rows - 1) - r;
+                        boolean activeWave = rowFromBottom < barHeight;
+                        Paint p = activeWave ? (((r + c + animTick) % 3 == 0) ? pulseDot : litDot) : dimDot;
+                        float rr = activeWave ? baseRadius * 1.05f : baseRadius * 0.85f;
+                        canvas.drawCircle(startX + c * cell, startY + r * cell, rr, p);
+                    } else {
+                        Paint p = ((r + c) % 2 == 0) ? litDot : dimDot;
+                        canvas.drawCircle(startX + c * cell, startY + r * cell, baseRadius, p);
+                    }
+                }
+            }
+        }
+    }
+
+    /** D-pad friendly vertical Nothing-style slider with clean solid pill fill and bottom icon. */
+    private static final class DotSlider extends View {
+        interface Listener { void onValueChanged(int value); }
+        private final Paint track = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint focus = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint iconPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int iconOnFillColor;
+        private final int iconOnTrackColor;
+        private final boolean brightness;
+        private final int minHeightDp;
+        private int value;
+        private Listener listener;
+
+        DotSlider(Context context, int value, boolean brightness, int minHeightDp, OemPalette pal) {
+            super(context);
+            this.value = Math.max(brightness ? 1 : 0, Math.min(100, value));
+            this.brightness = brightness;
+            this.minHeightDp = minHeightDp;
+            this.iconOnFillColor = pal.textOnActive;
+            this.iconOnTrackColor = pal.text;
+            setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            setFocusable(true);
+            setFocusableInTouchMode(false);
+            setClickable(true);
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+            track.setColor(pal.sliderTrack);
+            fill.setColor(pal.tileActive);
+            focus.setColor(pal.focus);
+            focus.setStyle(Paint.Style.STROKE);
+            focus.setStrokeWidth(dp(context, 2));
+            iconPaint.setStrokeCap(Paint.Cap.ROUND);
+            iconPaint.setStrokeJoin(Paint.Join.ROUND);
+        }
+
+        void setListener(Listener listener) { this.listener = listener; }
+
+        @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int minHeight = dp(getContext(), minHeightDp);
+            int width = resolveSize(dp(getContext(), 54), widthMeasureSpec);
+            int heightMode = MeasureSpec.getMode(heightMeasureSpec);
+            int heightSize = MeasureSpec.getSize(heightMeasureSpec);
+            int height;
+            if (heightMode == MeasureSpec.EXACTLY) {
+                height = Math.max(minHeight, heightSize);
+            } else if (heightMode == MeasureSpec.AT_MOST) {
+                height = Math.min(minHeight, heightSize);
+            } else {
+                height = minHeight;
+            }
+            setMeasuredDimension(width, height);
+        }
+
+        @Override public boolean onKeyDown(int keyCode, KeyEvent event) {
+            if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+                setValue(value + 5);
+                return true;
+            }
+            if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+                setValue(value - 5);
+                return true;
+            }
+            return super.onKeyDown(keyCode, event);
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE) {
+                ViewParent parent = getParent();
+                if (parent != null) parent.requestDisallowInterceptTouchEvent(true);
+                float pct = 1f - (event.getY() / Math.max(1f, getHeight()));
+                setValue(Math.round(pct * 100f));
+                return true;
+            }
+            return action == MotionEvent.ACTION_UP || super.onTouchEvent(event);
+        }
+
+        private void setValue(int next) {
+            int minValue = brightness ? 1 : 0;
+            int clamped = Math.max(minValue, Math.min(100, next));
+            if (clamped == value) return;
+            value = clamped;
+            if (listener != null) listener.onValueChanged(value);
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            float w = getWidth();
+            float h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            float inset = dp(getContext(), 2);
+            RectF all = new RectF(inset, inset, w - inset, h - inset);
+            float radius = (w - inset * 2f) / 2f;
+
+            // Clean solid pill track (no dots)
+            canvas.drawRoundRect(all, radius, radius, track);
+
+            // Clean solid active fill rising from bottom (clipped to rounded capsule)
+            float fillTop = inset + (h - inset * 2f) * (1f - value / 100f);
+            canvas.save();
+            Path clipPath = new Path();
+            clipPath.addRoundRect(all, radius, radius, Path.Direction.CW);
+            canvas.clipPath(clipPath);
+            canvas.clipRect(0, fillTop, w, h);
+            canvas.drawRoundRect(all, radius, radius, fill);
             canvas.restore();
-            canvas.drawText(label, (w - labelPaint.measureText(label)) / 2f,
-                    h - dp(getContext(), 4), labelPaint);
+
+            // Icon near bottom of pill with adaptive contrast over fill vs track
+            float iconCy = h - dp(getContext(), 16);
+            float iconR = Math.min(w * 0.22f, dp(getContext(), 7));
+            iconPaint.setColor(iconCy >= fillTop ? iconOnFillColor : iconOnTrackColor);
+            if (brightness) {
+                drawSunIcon(canvas, w / 2f, iconCy, iconR, iconPaint, getContext());
+            } else {
+                drawSpeakerIcon(canvas, w / 2f, iconCy, iconR, iconPaint, getContext());
+            }
+
             if (isFocused()) canvas.drawRoundRect(all, radius, radius, focus);
         }
 
         private static int dp(Context context, float value) {
             return (int) (value * context.getResources().getDisplayMetrics().density + 0.5f);
         }
+    }
+
+    private static void drawSunIcon(Canvas canvas, float cx, float cy, float radius,
+                                    Paint paint, Context context) {
+        float stroke = Math.max(1.2f, context.getResources().getDisplayMetrics().density * 1.4f);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(stroke);
+        canvas.drawCircle(cx, cy, radius * 0.45f, paint);
+        for (int i = 0; i < 8; i++) {
+            double angle = Math.PI * i / 4.0;
+            float x1 = cx + (float) Math.cos(angle) * (radius * 0.72f);
+            float y1 = cy + (float) Math.sin(angle) * (radius * 0.72f);
+            float x2 = cx + (float) Math.cos(angle) * (radius * 1.05f);
+            float y2 = cy + (float) Math.sin(angle) * (radius * 1.05f);
+            canvas.drawLine(x1, y1, x2, y2, paint);
+        }
+    }
+
+    private static void drawSpeakerIcon(Canvas canvas, float cx, float cy, float radius,
+                                        Paint paint, Context context) {
+        float stroke = Math.max(1.2f, context.getResources().getDisplayMetrics().density * 1.4f);
+        paint.setStyle(Paint.Style.FILL);
+        Path body = new Path();
+        body.moveTo(cx - radius * 0.85f, cy - radius * 0.35f);
+        body.lineTo(cx - radius * 0.35f, cy - radius * 0.35f);
+        body.lineTo(cx + radius * 0.15f, cy - radius * 0.85f);
+        body.lineTo(cx + radius * 0.15f, cy + radius * 0.85f);
+        body.lineTo(cx - radius * 0.35f, cy + radius * 0.35f);
+        body.lineTo(cx - radius * 0.85f, cy + radius * 0.35f);
+        body.close();
+        canvas.drawPath(body, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(stroke);
+        canvas.drawArc(new RectF(cx - radius * 0.15f, cy - radius * 0.55f,
+                cx + radius * 0.75f, cy + radius * 0.55f), -50, 100, false, paint);
+        canvas.drawArc(new RectF(cx - radius * 0.10f, cy - radius * 0.90f,
+                cx + radius * 1.05f, cy + radius * 0.90f), -50, 100, false, paint);
     }
 }

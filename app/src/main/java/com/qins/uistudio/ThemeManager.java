@@ -176,41 +176,71 @@ public final class ThemeManager {
                 .getBoolean(DARK_MODE_KEY, false);
     }
 
+    public static boolean isEffectiveDarkMode(Context context, String appearanceId) {
+        if (APPEARANCE_NOTHING.equals(appearanceId)) return true;
+        return isDarkMode(context);
+    }
+
+    public static boolean setDarkMode(Context context, boolean dark) {
+        return context.getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(SMART_PROFILE_KEY, false)
+                .putBoolean(DARK_MODE_KEY, dark).commit();
+    }
+
     public static boolean toggleDarkMode(Context context) {
-        SharedPreferences prefs = context.getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE);
-        boolean next = !prefs.getBoolean(DARK_MODE_KEY, false);
-        return prefs.edit().putBoolean(SMART_PROFILE_KEY, false)
-                .putBoolean(DARK_MODE_KEY, next).commit();
+        return setDarkMode(context, !isDarkMode(context));
+    }
+
+    private static final String MODERN_UI_KEY = "modern_ui_enabled";
+
+    public static boolean isModernUiEnabled(Context context) {
+        return context.getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE)
+                .getBoolean(MODERN_UI_KEY, true);
+    }
+
+    public static boolean setModernUiEnabled(Context context, boolean enabled) {
+        return context.getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(MODERN_UI_KEY, enabled).commit();
+    }
+
+    /** Classic stock QINS launcher palette used when the modern UI update is switched off. */
+    public static Appearance getClassicAppearance() {
+        return new Appearance("classic", "QINS Classic",
+                0xFF000000, 0xFF101012, 0xFF1A1A1D, 0xFF242428,
+                0xFF222226, 0xFF2F6FE4, 0xFF3B82F6, 0xFFFFFFFF, 0xFFA3A7B0,
+                0xFF33353A, 0xFF60A5FA, 8f, false, false);
     }
 
     private static Appearance lightAppearance(Appearance a) {
-        if (!APPEARANCE_NOTHING.equals(a.id)) return a;
-        return new Appearance(a.id, a.title, 0xFFF4F4F2, 0xFFE8E8E6, 0xFFFFFFFF, 0xFFE8E8E6,
-                0xFFE2E2E0, 0xFFD2D2D0, a.accent, 0xFF171819, 0xFF666A6B,
-                0xFFD2D4D4, 0xFF8C9091, 18f, true, false);
+        // Nothing OS 5 is strictly OLED Dark Mode only (Light/White mode disabled).
+        if (APPEARANCE_NOTHING.equals(a.id)) return darkAppearance(a);
+        return a;
     }
 
     private static Appearance darkAppearance(Appearance a) {
-        if (APPEARANCE_NOTHING.equals(a.id)) return new Appearance(a.id, a.title, a.background, a.backgroundAlt, a.surface, a.surfaceAlt,
-                a.tile, a.tileActive, a.accent, a.text, a.muted, a.border, a.focus, 18f, true, false);
+        if (APPEARANCE_NOTHING.equals(a.id)) return new Appearance(a.id, a.title, 0xFF000000, 0xFF121214,
+                0xFF18181B, 0xFF222226, 0xFF1E1E22, 0xFFF0F0ED, a.accent, 0xFFF4F4F2, 0xFF9E9EA4,
+                0xFF323238, 0xFFD71921, 18f, true, false);
         if (APPEARANCE_PIXEL.equals(a.id)) {
-            return new Appearance(a.id, a.title, 0xFF101714, 0xFF18221C, 0xFF1D2922, 0xFF26342B,
-                    0xFF26342B, 0xFF344B3D, a.accent, 0xFFF1F6F0, 0xFFAAB9AC,
-                    0xFF34443A, 0xFF8CC9A0, a.cornerDp, false, a.useMonoType);
+            return new Appearance(a.id, a.title, 0xFF0E1411, 0xFF16201A, 0xFF18211B, 0xFF242E27,
+                    0xFF242E27, 0xFF344B3D, a.accent, 0xFFF1F6F0, 0xFFAAB9AC,
+                    0xFF334338, 0xFF8CC9A0, a.cornerDp, false, a.useMonoType);
         }
-        return new Appearance(a.id, a.title, 0xFF11151C, 0xFF191F29, 0xFF202733, 0xFF283140,
-                0xFF283140, 0xFF30415A, a.accent, 0xFFF3F5FA, 0xFFADB7C7,
-                0xFF364252, 0xFF8DB3FF, a.cornerDp, false, a.useMonoType);
+        // Samsung One UI 8 Dark Mode: pure OLED black canvas + neutral dark charcoal cards + One UI blue.
+        return new Appearance(a.id, a.title, 0xFF000000, 0xFF0E0F12, 0xFF17181B, 0xFF222428,
+                0xFF2A2C32, 0xFF3B82F6, 0xFF5294FF, 0xFFF5F7FA, 0xFFA0A4AC,
+                0xFF2E3036, 0xFF60A5FA, a.cornerDp, false, a.useMonoType);
     }
 
     public static Appearance getAppearance(Context context) {
+        if (!isModernUiEnabled(context)) return getClassicAppearance();
         String selected = context.getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE)
                 .getString(APPEARANCE_KEY, APPEARANCE_GALAXY);
         Appearance chosen = APPEARANCES[0];
         for (Appearance appearance : APPEARANCES) {
             if (appearance.id.equals(selected)) { chosen = appearance; break; }
         }
-        Appearance modeBase = isDarkMode(context) ? darkAppearance(chosen) : lightAppearance(chosen);
+        Appearance modeBase = isEffectiveDarkMode(context, chosen.id) ? darkAppearance(chosen) : lightAppearance(chosen);
         return withCustomColors(context, modeBase);
     }
 

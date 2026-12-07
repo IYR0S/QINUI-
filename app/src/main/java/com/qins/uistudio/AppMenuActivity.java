@@ -57,6 +57,32 @@ public class AppMenuActivity extends StudioActivity {
         hp.bottomMargin = dp(18);
         page.addView(hint, hp);
 
+        final boolean modernUi = ThemeManager.isModernUiEnabled(this);
+        final boolean hideApps = getSharedPreferences("qins_launcher", MODE_PRIVATE)
+                .getBoolean("hide_home_apps", false);
+
+        addItem(page, modernUi
+                ? "עדכון ממשק QINS UI: מופעל (לחץ לכיבוי)"
+                : "עדכון ממשק QINS UI: כבוי · לאונצ'ר רגיל (לחץ להפעלה)",
+                new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                ThemeManager.setModernUiEnabled(AppMenuActivity.this, !modernUi);
+                android.widget.Toast.makeText(AppMenuActivity.this,
+                        !modernUi ? "עדכון הממשק הופעל" : "חזרת לעיצוב הלאונצ'ר הרגיל של QINS",
+                        android.widget.Toast.LENGTH_SHORT).show();
+                buildMenu();
+            }
+        });
+        addItem(page, hideApps
+                ? "אפליקציות במסך הבית: מוסתרות (מסך נקי)"
+                : "אפליקציות במסך הבית: מוצגות (לחץ להסתרה)",
+                new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                getSharedPreferences("qins_launcher", MODE_PRIVATE).edit()
+                        .putBoolean("hide_home_apps", !hideApps).commit();
+                buildMenu();
+            }
+        });
         addItem(page, R.string.menu_dashboard, new View.OnClickListener() {
             @Override public void onClick(View v) {
                 Intent intent = new Intent(AppMenuActivity.this, MainActivity.class);
