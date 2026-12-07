@@ -158,6 +158,9 @@ public class QinsLauncherActivity extends Activity {
     private TextView usbStatusIndicator, wifiStatusIndicator, bluetoothTransferIndicator, systemStatusExtras, chargingBatteryIndicator;
     private boolean usbConnected;
     private ScrollView quickPanelScrollView;
+    private final List<View> compactQuickTiles = new ArrayList<View>();
+    private int compactFocusIndex = 0;
+    private TextView compactFocusReadout;
     private View wifiTile;
     private View bluetoothTile;
     private View soundTile;
@@ -1660,7 +1663,12 @@ public class QinsLauncherActivity extends Activity {
         if (pageContainer != null && compactPanelView != null) {
             pageContainer.removeView(compactPanelView);
         }
+        if (pageContent != null) {
+            pageContent.setDescendantFocusability(android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS);
+        }
         compactPanelView = null;
+        compactQuickTiles.clear();
+        compactFocusReadout = null;
     }
 
     private void showHome(boolean focusHandle) {
@@ -1996,6 +2004,7 @@ public class QinsLauncherActivity extends Activity {
     }
 
     private void showCompactQuickPanel(boolean focusFirst) {
+        int previousIndex = compactFocusIndex;
         quickPanelPage = 0;
         wifiState = null; bluetoothState = null; soundState = null;
         wifiTile = null; bluetoothTile = null; soundTile = null; flashlightTile = null;
@@ -2006,21 +2015,26 @@ public class QinsLauncherActivity extends Activity {
             root.getChildAt(0).setVisibility(View.GONE);
             root.setPadding(dp(homeSidePaddingDp), dp(4), dp(homeSidePaddingDp), dp(3));
         }
+        // Prevent D-pad navigation from escaping behind the compact shade onto Home views.
+        if (pageContent != null) {
+            pageContent.setDescendantFocusability(android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        }
         quickPanelVisible = true;
         quickPanelExpanded = false;
         ThemeManager.Appearance a = appearance();
-        QinsuiQuickSettingsManager.OemPalette p = QinsuiQuickSettingsManager.OemPalette.forAppearanceId(a.id);
+        QinsuiQuickSettingsManager.OemPalette p = QinsuiQuickSettingsManager.OemPalette.forContext(this, a.id);
         boolean galaxy = ThemeManager.APPEARANCE_GALAXY.equals(a.id);
         boolean pixel = ThemeManager.APPEARANCE_PIXEL.equals(a.id);
         boolean nothing = ThemeManager.APPEARANCE_NOTHING.equals(a.id);
 
         LinearLayout compact = new LinearLayout(this);
         compact.setOrientation(LinearLayout.VERTICAL);
-        compact.setPadding(dp(7), dp(8), dp(7), dp(6));
+        compact.setPadding(dp(8), dp(10), dp(8), dp(7));
+        compact.setDescendantFocusability(android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS);
         GradientDrawable compactShape = new GradientDrawable();
         compactShape.setShape(GradientDrawable.RECTANGLE);
-        compactShape.setColor(p.scrimBg);
-        compactShape.setCornerRadius(dp(galaxy ? 24 : (pixel ? 22 : 20)));
+        compactShape.setColor(galaxy ? p.card : p.scrimBg);
+        compactShape.setCornerRadius(dp(galaxy ? 28 : (pixel ? 26 : 20)));
         compactShape.setStroke(dp(1), p.border);
         compact.setBackgroundDrawable(compactShape);
         compact.setContentDescription("Quick settings. Long press to edit shortcuts.");
@@ -2035,13 +2049,18 @@ public class QinsLauncherActivity extends Activity {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER);
+        compactQuickTiles.clear();
         String[] keys = getQuickTileKeys();
+        int tileHeightDp = galaxy ? 72 : 58;
         for (int i = 0; i < 4; i++) {
+            final int index = i;
             final String key = keys[i];
-            View tile = compactQuickTile(key, a);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(78), 1);
+            View tile = compactQuickTile(key, a, p, index);
+            tile.setId(View.generateViewId());
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(tileHeightDp), 1);
             if (i > 0) lp.leftMargin = dp(nothing ? 6 : 5);
             row.addView(tile, lp);
+            compactQuickTiles.add(tile);
             tile.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) { performQuickAction(key); }
             });
@@ -2052,17 +2071,37 @@ public class QinsLauncherActivity extends Activity {
                 }
             });
         }
-        compact.addView(row, new LinearLayout.LayoutParams(-1, dp(80)));
+        // Wire horizontal D-pad links deterministically across the 4 compact tiles.
+        for (int i = 0; i < compactQuickTiles.size(); i++) {
+            View t = compactQuickTiles.get(i);
+            t.setNextFocusLeftId(compactQuickTiles.get(Math.max(0, i - 1)).getId());
+            t.setNextFocusRightId(compactQuickTiles.get(Math.min(compactQuickTiles.size() - 1, i + 1)).getId());
+            t.setNextFocusUpId(t.getId());
+            t.setNextFocusDownId(t.getId());
+        }
+        compact.addView(row, new LinearLayout.LayoutParams(-1, dp(tileHeightDp + 2)));
+
+        // Focused-tile status readout bar (crisp OEM indicator without cluttering the circles).
+        compactFocusReadout = new TextView(this);
+        compactFocusReadout.setGravity(Gravity.CENTER);
+        compactFocusReadout.setSingleLine(true);
+        compactFocusReadout.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        compactFocusReadout.setTextSize(nothing ? 9 : 10);
+        compactFocusReadout.setTextColor(p.muted);
+        if (nothing) compactFocusReadout.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        LinearLayout.LayoutParams readoutParams = new LinearLayout.LayoutParams(-1, -2);
+        readoutParams.topMargin = dp(galaxy ? 3 : 6);
+        compact.addView(compactFocusReadout, readoutParams);
 
         View handle = new View(this);
         GradientDrawable handlePill = new GradientDrawable();
         handlePill.setShape(GradientDrawable.RECTANGLE);
         handlePill.setCornerRadius(dp(2));
-        handlePill.setColor(p.muted);
+        handlePill.setColor(nothing ? p.accent : p.muted);
         handle.setBackgroundDrawable(handlePill);
-        LinearLayout.LayoutParams handleParams = new LinearLayout.LayoutParams(dp(32), dp(3));
+        LinearLayout.LayoutParams handleParams = new LinearLayout.LayoutParams(dp(34), dp(3));
         handleParams.gravity = Gravity.CENTER_HORIZONTAL;
-        handleParams.topMargin = dp(6);
+        handleParams.topMargin = dp(5);
         compact.addView(handle, handleParams);
 
         compactPanelView = compact;
@@ -2078,7 +2117,27 @@ public class QinsLauncherActivity extends Activity {
         pageContainer.invalidate();
         updateNavigationButton();
         updateQuickStates();
-        if (focusFirst && row.getChildCount() > 0) row.getChildAt(0).requestFocus();
+        if (!compactQuickTiles.isEmpty()) {
+            compactFocusIndex = focusFirst ? 0 : Math.max(0, Math.min(compactQuickTiles.size() - 1, previousIndex));
+            compactQuickTiles.get(compactFocusIndex).requestFocus();
+            updateCompactFocusReadout();
+        }
+    }
+
+    private void updateCompactFocusReadout() {
+        if (compactFocusReadout == null || compactQuickTiles.isEmpty()) return;
+        int idx = Math.max(0, Math.min(compactQuickTiles.size() - 1, compactFocusIndex));
+        String[] keys = getQuickTileKeys();
+        String key = idx < keys.length ? keys[idx] : "";
+        View tile = compactQuickTiles.get(idx);
+        TextView stateView = (TextView) tile.findViewWithTag("compact-state");
+        String stateText = stateView == null ? "" : stateView.getText().toString().trim();
+        ThemeManager.Appearance a = appearance();
+        QinsuiQuickSettingsManager.OemPalette p = QinsuiQuickSettingsManager.OemPalette.forContext(this, a.id);
+        String label = quickLabel(key);
+        String summary = stateText.length() > 0 ? (label + "  ·  " + stateText) : label;
+        compactFocusReadout.setText(p.mono ? summary.toUpperCase(Locale.US) : summary);
+        compactFocusReadout.setTextColor(p.muted);
     }
 
     private String[] getQuickTileKeys() {
@@ -2113,9 +2172,15 @@ public class QinsLauncherActivity extends Activity {
         else if ("flashlight".equals(key)) { flashlightTile = tile; flashlightState = state; }
         tile.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override public void onFocusChange(View view, boolean focused) {
+                if (focused && "compact-quick-tile".equals(view.getTag())) {
+                    int idx = compactQuickTiles.indexOf(view);
+                    if (idx >= 0) compactFocusIndex = idx;
+                    updateCompactFocusReadout();
+                }
                 String currentState = state == null ? "" : state.getText().toString();
                 boolean active = "ON".equals(currentState) ||
-                        ("sound".equals(key) && "Sound".equals(currentState));
+                        ("sound".equals(key) && "Sound".equals(currentState)) ||
+                        ("dark_mode".equals(key) && ThemeManager.isDarkMode(QinsLauncherActivity.this));
                 updateQuickTileVisual(key, tile, active);
             }
         });
@@ -2124,73 +2189,69 @@ public class QinsLauncherActivity extends Activity {
         // first selected tile without a visible indicator.
         String currentState = state == null ? "" : state.getText().toString();
         boolean active = "ON".equals(currentState) ||
-                ("sound".equals(key) && "Sound".equals(currentState));
+                ("sound".equals(key) && "Sound".equals(currentState)) ||
+                ("dark_mode".equals(key) && ThemeManager.isDarkMode(QinsLauncherActivity.this));
         updateQuickTileVisual(key, tile, active);
     }
 
-    private View compactQuickTile(String key, ThemeManager.Appearance a) {
+    private View compactQuickTile(String key, ThemeManager.Appearance a,
+                                  QinsuiQuickSettingsManager.OemPalette p, int index) {
         final boolean galaxy = ThemeManager.APPEARANCE_GALAXY.equals(a.id);
         final boolean pixel = ThemeManager.APPEARANCE_PIXEL.equals(a.id);
         final boolean nothing = ThemeManager.APPEARANCE_NOTHING.equals(a.id);
-        final QinsuiQuickSettingsManager.OemPalette p = QinsuiQuickSettingsManager.OemPalette.forAppearanceId(a.id);
 
         LinearLayout tile = new LinearLayout(this);
         tile.setOrientation(LinearLayout.VERTICAL);
         tile.setGravity(Gravity.CENTER);
-        tile.setPadding(dp(2), dp(4), dp(2), dp(3));
+        tile.setPadding(dp(2), dp(2), dp(2), dp(2));
 
         FrameLayout iconWrap = new FrameLayout(this);
-        if (galaxy || nothing) {
-            GradientDrawable circle = new GradientDrawable();
-            circle.setShape(GradientDrawable.OVAL);
-            circle.setColor(p.tileInactive);
-            iconWrap.setBackgroundDrawable(circle);
-        } else {
-            // Pixel compact tiles use one coherent Material 3 rounded surface.
-            iconWrap.setBackgroundColor(0x00000000);
-        }
+        int iconBox = galaxy ? 46 : 50;
+        GradientDrawable shape = new GradientDrawable();
+        shape.setShape(pixel ? GradientDrawable.RECTANGLE : GradientDrawable.OVAL);
+        if (pixel) shape.setCornerRadius(dp(iconBox / 2));
+        shape.setColor(nothing && p.dark ? p.card : p.tileInactive);
+        iconWrap.setBackgroundDrawable(shape);
         iconWrap.setTag("quick-icon-shape");
 
         QinsGlyphView icon = new QinsGlyphView(this, glyphForQuickKey(key), p.text);
         icon.setVisualStyle(a.id);
         icon.setTag("quick-glyph");
-        int glyphSize = (galaxy || nothing) ? 21 : 24;
+        int glyphSize = galaxy ? 21 : 23;
         iconWrap.addView(icon, new FrameLayout.LayoutParams(
                 dp(glyphSize), dp(glyphSize), Gravity.CENTER));
-        int iconBox = (galaxy || nothing) ? 40 : 30;
         tile.addView(iconWrap, new LinearLayout.LayoutParams(dp(iconBox), dp(iconBox)));
 
         TextView text = new TextView(this);
         text.setText(nothing ? quickLabel(key).toUpperCase(Locale.US) : quickLabel(key));
         text.setTextColor(p.text);
-        text.setTextSize(9);
+        text.setTextSize(8);
         text.setGravity(Gravity.CENTER);
         text.setSingleLine(true);
         text.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        if (nothing) text.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        // One UI shows a crisp 1-line label beneath each circular icon; Pixel & Nothing
+        // stay pure iconic circles matching their Expanded OEM top rows (status shown in readout).
+        text.setVisibility(galaxy ? View.VISIBLE : View.GONE);
         LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(-1, -2);
         textParams.topMargin = dp(4);
         tile.addView(text, textParams);
 
         TextView state = new TextView(this);
         state.setTextColor(p.muted);
-        state.setTextSize(8);
+        state.setTextSize(7);
         state.setGravity(Gravity.CENTER);
         state.setSingleLine(true);
+        state.setVisibility(View.GONE);
         tile.addView(state);
 
         text.setTag("compact-label");
         state.setTag("compact-state");
         tile.setTag("compact-quick-tile");
+        tile.setContentDescription(quickLabel(key));
         tile.setFocusable(true);
         tile.setFocusableInTouchMode(false);
         tile.setClickable(true);
-        if (pixel) {
-            styleSurface(tile, p.tileInactive, p.border, p.focus, 20f);
-        } else {
-            tile.setBackgroundDrawable(new FocusSurfaceDrawable(
-                    0x00000000, 0x00000000, p.focus, galaxy ? 18f : 20f, false));
-        }
+        tile.setBackgroundColor(0x00000000);
         registerQuickTile(key, tile, state);
         return tile;
     }
@@ -2293,7 +2354,12 @@ public class QinsLauncherActivity extends Activity {
         else if ("flashlight".equals(key)) toggleFlashlight();
         else if ("hotspot".equals(key)) openHotspotSettings();
         else if ("dnd".equals(key)) toggleDoNotDisturb();
-        else if ("dark_mode".equals(key)) { ThemeManager.toggleDarkMode(this); if (quickPanelVisible) showQuickPanel(false); else showHome(false); }
+        else if ("dark_mode".equals(key)) {
+            ThemeManager.toggleDarkMode(this);
+            if (quickPanelVisible && quickPanelExpanded) showQuickPanel(true);
+            else if (quickPanelVisible) showCompactQuickPanel(false);
+            else showHome(false);
+        }
     }
 
     private QinsGlyphView pageArrow(String symbol, ThemeManager.Appearance a) {
@@ -2871,6 +2937,12 @@ public class QinsLauncherActivity extends Activity {
         if (!isEdgePanelEnabled() || pageContainer == null) return;
         closeEdgePanel();
         final ThemeManager.Appearance a = appearance();
+        final QinsuiQuickSettingsManager.OemPalette p =
+                QinsuiQuickSettingsManager.OemPalette.forContext(this, a.id);
+        final boolean galaxy = ThemeManager.APPEARANCE_GALAXY.equals(a.id);
+        final boolean pixel = ThemeManager.APPEARANCE_PIXEL.equals(a.id);
+        final boolean nothing = ThemeManager.APPEARANCE_NOTHING.equals(a.id);
+
         FrameLayout scrim = new FrameLayout(this);
         // No dim layer: a transparent Edge Bar must reveal the actual wallpaper.
         scrim.setBackgroundColor(0x00000000);
@@ -2882,38 +2954,87 @@ public class QinsLauncherActivity extends Activity {
 
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(2), dp(6), dp(2), dp(6));
+        panel.setPadding(dp(4), dp(8), dp(4), dp(8));
         boolean transparentEdge = getSharedPreferences("qins_edge_panel", MODE_PRIVATE).getBoolean("transparent", false);
-        panel.setBackgroundColor(transparentEdge ? 0x00000000 : a.surface);
+        if (transparentEdge) {
+            panel.setBackgroundColor(0x00000000);
+        } else {
+            GradientDrawable panelBg = new GradientDrawable();
+            panelBg.setShape(GradientDrawable.RECTANGLE);
+            panelBg.setColor(galaxy ? p.card : p.scrimBg);
+            panelBg.setCornerRadius(dp(galaxy ? 28 : (pixel ? 26 : 20)));
+            panelBg.setStroke(dp(1), p.border);
+            panel.setBackgroundDrawable(panelBg);
+        }
         panel.setFocusable(true);
         panel.setClickable(true);
         panel.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { /* keep focus inside the panel */ }
         });
 
+        // OEM micro-header cue (Nothing red dot + monospace label / One UI subtle pill).
+        if (nothing) {
+            LinearLayout badgeRow = new LinearLayout(this);
+            badgeRow.setOrientation(LinearLayout.HORIZONTAL);
+            badgeRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            badgeRow.setGravity(Gravity.CENTER);
+            View redDot = new View(this);
+            GradientDrawable dotBg = new GradientDrawable();
+            dotBg.setShape(GradientDrawable.OVAL);
+            dotBg.setColor(p.accent);
+            redDot.setBackgroundDrawable(dotBg);
+            LinearLayout.LayoutParams dpLp = new LinearLayout.LayoutParams(dp(5), dp(5));
+            dpLp.rightMargin = dp(4);
+            badgeRow.addView(redDot, dpLp);
+            TextView tag = new TextView(this);
+            tag.setText("EDGE");
+            tag.setTextColor(p.muted);
+            tag.setTextSize(8);
+            tag.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+            badgeRow.addView(tag);
+            LinearLayout.LayoutParams brP = new LinearLayout.LayoutParams(-1, -2);
+            brP.bottomMargin = dp(5);
+            panel.addView(badgeRow, brP);
+        } else {
+            View pillCue = new View(this);
+            GradientDrawable cueBg = new GradientDrawable();
+            cueBg.setShape(GradientDrawable.RECTANGLE);
+            cueBg.setCornerRadius(dp(2));
+            cueBg.setColor(pixel ? p.accent : p.muted);
+            pillCue.setBackgroundDrawable(cueBg);
+            LinearLayout.LayoutParams cueLp = new LinearLayout.LayoutParams(dp(22), dp(3));
+            cueLp.gravity = Gravity.CENTER_HORIZONTAL;
+            cueLp.bottomMargin = dp(6);
+            panel.addView(pillCue, cueLp);
+        }
+
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER);
         header.setOrientation(LinearLayout.HORIZONTAL);
         TextView settings = new TextView(this);
         settings.setText("✎");
-        settings.setTextSize(18);
-        settings.setTextColor(a.text);
+        settings.setTextSize(15);
+        settings.setTextColor(nothing ? p.accent : p.text);
         settings.setGravity(Gravity.CENTER);
         settings.setFocusable(true);
         settings.setFocusableInTouchMode(false);
-        styleSurface(settings, a.surfaceAlt, a.border, a.focus, a.tileCornerDp);
+        float editCorner = pixel ? 14f : 20f;
+        int editFill = nothing && p.dark ? p.card : p.tileInactive;
+        styleSurface(settings, editFill, p.border, p.focus, editCorner);
         settings.setContentDescription(getString(R.string.launcher_edge_settings));
         settings.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { showEdgePanelSettings(); }
         });
-        header.addView(settings, new LinearLayout.LayoutParams(dp(34), dp(38)));
+        header.addView(settings, new LinearLayout.LayoutParams(dp(38), dp(38)));
         edgePanelItems.add(settings);
-        panel.addView(header, new LinearLayout.LayoutParams(-1, dp(42)));
+        LinearLayout.LayoutParams hdrP = new LinearLayout.LayoutParams(-1, dp(42));
+        hdrP.bottomMargin = dp(4);
+        panel.addView(header, hdrP);
 
         ScrollView scroll = new ScrollView(this);
         edgePanelScrollView = scroll;
         scroll.setFillViewport(false);
-        scroll.setVerticalScrollBarEnabled(true);
+        scroll.setVerticalScrollBarEnabled(false);
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         int selectedCount = 0;
@@ -2923,8 +3044,8 @@ public class QinsLauncherActivity extends Activity {
             selectedCount++;
             LinearLayout item = new LinearLayout(this);
             item.setOrientation(LinearLayout.HORIZONTAL);
-            item.setGravity(Gravity.CENTER_VERTICAL);
-            item.setPadding(dp(2), dp(2), dp(2), dp(2));
+            item.setGravity(Gravity.CENTER);
+            item.setPadding(dp(4), dp(2), dp(4), dp(2));
             item.setFocusable(true);
             item.setFocusableInTouchMode(false);
             item.setClickable(true);
@@ -2933,29 +3054,25 @@ public class QinsLauncherActivity extends Activity {
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
 
             item.addView(icon, new LinearLayout.LayoutParams(dp(46), dp(46)));
-            item.setGravity(Gravity.CENTER);
             // Edge app icons are not wrapped in individual cards. The selected
-            // item receives a small OEM-shaped focus plate on the icon only.
+            // item receives a clean OEM-shaped focus halo on the icon only.
             item.setBackgroundColor(0x00000000);
             item.setClipChildren(true);
             item.setClipToPadding(true);
-            item.setPadding(dp(4), dp(2), dp(4), dp(2));
             icon.setPadding(0, 0, 0, 0);
             item.setOnFocusChangeListener(new View.OnFocusChangeListener() {
                 @Override public void onFocusChange(View v, boolean focused) {
-                    // Keep the focus glow confined to the app icon itself, not the
-                    // full-height edge row where it was clipped/overflowing.
                     if (focused) {
                         GradientDrawable glow = new GradientDrawable();
-                        if (ThemeManager.APPEARANCE_GALAXY.equals(a.id)) {
+                        if (galaxy || nothing) {
                             glow.setShape(GradientDrawable.OVAL);
                         } else {
                             glow.setShape(GradientDrawable.RECTANGLE);
-                            glow.setCornerRadius(dp(a.iconWellCornerDp));
+                            glow.setCornerRadius(dp(14));
                         }
-                        glow.setColor((a.accent & 0x00FFFFFF) | 0x26000000);
-                        glow.setStroke(dp(2), a.accent);
-                        icon.setBackgroundDrawable(new android.graphics.drawable.InsetDrawable(glow, dp(3)));
+                        glow.setColor((p.focus & 0x00FFFFFF) | 0x26000000);
+                        glow.setStroke(dp(2), p.focus);
+                        icon.setBackgroundDrawable(new android.graphics.drawable.InsetDrawable(glow, dp(2)));
                     } else {
                         icon.setBackgroundColor(0x00000000);
                         v.setBackgroundColor(0x00000000);
@@ -2970,12 +3087,12 @@ public class QinsLauncherActivity extends Activity {
                 }
             });
             LinearLayout.LayoutParams itemParams = new LinearLayout.LayoutParams(-1, dp(56));
-            itemParams.bottomMargin = dp(2);
+            itemParams.bottomMargin = dp(3);
             list.addView(item, itemParams);
             edgePanelItems.add(item);
         }
         if (selectedCount == 0) {
-            QinsGlyphView empty = new QinsGlyphView(this, "plus", a.accent);
+            QinsGlyphView empty = new QinsGlyphView(this, "plus", p.accent);
             empty.setVisualStyle(a.id);
             empty.setContentDescription(getString(R.string.launcher_edge_choose_apps));
             empty.setFocusable(true);
@@ -2988,12 +3105,12 @@ public class QinsLauncherActivity extends Activity {
         scroll.addView(list, new ScrollView.LayoutParams(-1, -2));
         panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        int panelWidth = 84;
+        int panelWidth = 78;
         FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(dp(panelWidth), -1,
                 Gravity.RIGHT | Gravity.TOP);
-        panelParams.topMargin = 0;
-        panelParams.bottomMargin = 0;
-        panelParams.rightMargin = 0;
+        panelParams.topMargin = dp(10);
+        panelParams.bottomMargin = dp(10);
+        panelParams.rightMargin = dp(5);
         scrim.addView(panel, panelParams);
         FrameLayout decor = (FrameLayout) getWindow().getDecorView();
         decor.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
@@ -4432,7 +4549,7 @@ public class QinsLauncherActivity extends Activity {
     private TextView quickEditorButton(String label, ThemeManager.Appearance a,
                                        View.OnClickListener listener) {
         return quickEditorButton(label,
-                QinsuiQuickSettingsManager.OemPalette.forAppearanceId(a.id), listener);
+                QinsuiQuickSettingsManager.OemPalette.forContext(this, a.id), listener);
     }
 
     private TextView quickEditorButton(String label, QinsuiQuickSettingsManager.OemPalette p,
@@ -4472,7 +4589,7 @@ public class QinsLauncherActivity extends Activity {
     private void showQuickSettingsEditor(boolean startCompact) {
         final ThemeManager.Appearance a = appearance();
         final QinsuiQuickSettingsManager.OemPalette p =
-                QinsuiQuickSettingsManager.OemPalette.forAppearanceId(a.id);
+                QinsuiQuickSettingsManager.OemPalette.forContext(this, a.id);
         final boolean galaxy = ThemeManager.APPEARANCE_GALAXY.equals(a.id);
         final boolean pixel = ThemeManager.APPEARANCE_PIXEL.equals(a.id);
         final boolean nothing = ThemeManager.APPEARANCE_NOTHING.equals(a.id);
@@ -4892,7 +5009,7 @@ public class QinsLauncherActivity extends Activity {
         }
         ThemeManager.Appearance a = appearance();
         final QinsuiQuickSettingsManager.OemPalette qs =
-                QinsuiQuickSettingsManager.OemPalette.forAppearanceId(a.id);
+                QinsuiQuickSettingsManager.OemPalette.forContext(this, a.id);
         final QinsuiQuickSettingsManager.ThemeType quickTheme = qs.theme;
 
         pageContent.setBackgroundColor(0x00000000);
@@ -4986,6 +5103,33 @@ public class QinsLauncherActivity extends Activity {
         });
         topUtility.addView(pageToggle, new LinearLayout.LayoutParams(-2, dp(24)));
 
+        TextView modeToggle = new TextView(this);
+        modeToggle.setText(qs.dark ? "☀" : "☾");
+        modeToggle.setTextColor(qs.text);
+        modeToggle.setTextSize(12);
+        modeToggle.setGravity(Gravity.CENTER);
+        modeToggle.setContentDescription(getString(qs.dark ? R.string.launcher_light_mode : R.string.launcher_dark_mode));
+        modeToggle.setFocusable(true);
+        modeToggle.setFocusableInTouchMode(false);
+        KeyboardSupport.makeFocusable(modeToggle);
+        modeToggle.setBackgroundDrawable(new FocusSurfaceDrawable(0x00000000, 0x00000000, qs.focus, 8f, false));
+        modeToggle.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override public void onFocusChange(View v, boolean focused) {
+                v.setBackgroundDrawable(new FocusSurfaceDrawable(
+                        focused ? qs.card : 0x00000000,
+                        focused ? qs.focus : 0x00000000, qs.focus, 8f, focused));
+            }
+        });
+        modeToggle.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                ThemeManager.toggleDarkMode(QinsLauncherActivity.this);
+                showQuickPanel(true);
+            }
+        });
+        LinearLayout.LayoutParams modeParams = new LinearLayout.LayoutParams(dp(24), dp(24));
+        modeParams.leftMargin = dp(4);
+        topUtility.addView(modeToggle, modeParams);
+
         TextView editQuick = new TextView(this);
         editQuick.setText("✎");
         editQuick.setTextColor(qs.accent);
@@ -5003,8 +5147,8 @@ public class QinsLauncherActivity extends Activity {
                         focused ? qs.focus : 0x00000000, qs.focus, 8f, focused));
             }
         });
-        LinearLayout.LayoutParams editParams = new LinearLayout.LayoutParams(dp(26), dp(24));
-        editParams.leftMargin = dp(4);
+        LinearLayout.LayoutParams editParams = new LinearLayout.LayoutParams(dp(24), dp(24));
+        editParams.leftMargin = dp(2);
         topUtility.addView(editQuick, editParams);
         editQuick.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { showQuickSettingsEditor(false); }
@@ -5117,7 +5261,7 @@ public class QinsLauncherActivity extends Activity {
 
     private void showNotificationPage(LinearLayout panel, ThemeManager.Appearance a) {
         QinsuiQuickSettingsManager.OemPalette qs =
-                QinsuiQuickSettingsManager.OemPalette.forAppearanceId(a.id);
+                QinsuiQuickSettingsManager.OemPalette.forContext(this, a.id);
         float cardCorner = qs.mono ? 15f : 18f;
         boolean enabled = NotificationBridgeService.isAccessEnabled(this);
         if (!enabled) {
@@ -6110,41 +6254,41 @@ public class QinsLauncherActivity extends Activity {
         boolean pixel = ThemeManager.APPEARANCE_PIXEL.equals(a.id);
         boolean nothing = ThemeManager.APPEARANCE_NOTHING.equals(a.id);
 
-        // Compact shortcuts match the active OEM Quick Settings palette when state/focus refreshes.
+        // Compact shortcuts match the active OEM Quick Settings palette (Light & Dark) when state/focus refreshes.
         if ("compact-quick-tile".equals(tile.getTag())) {
             QinsuiQuickSettingsManager.OemPalette p =
-                    QinsuiQuickSettingsManager.OemPalette.forAppearanceId(a.id);
+                    QinsuiQuickSettingsManager.OemPalette.forContext(this, a.id);
             QinsGlyphView compactGlyph = findQuickGlyph(tile);
             TextView compactLabel = (TextView) tile.findViewWithTag("compact-label");
-            TextView compactState = (TextView) tile.findViewWithTag("compact-state");
-            if (galaxy || nothing) {
-                tile.setBackgroundDrawable(new FocusSurfaceDrawable(
-                        0x00000000, tile.hasFocus() ? p.focus : 0x00000000,
-                        p.focus, galaxy ? 16f : 18f, tile.hasFocus()));
-                boolean nothingMutedAccent = nothing && "sound".equals(key) && !active;
-                View iconSurface = tile.findViewWithTag("quick-icon-shape");
-                if (iconSurface != null) {
-                    GradientDrawable circle = new GradientDrawable();
-                    circle.setShape(GradientDrawable.OVAL);
-                    circle.setColor(active ? p.tileActive : p.tileInactive);
-                    iconSurface.setBackgroundDrawable(circle);
+            View iconSurface = tile.findViewWithTag("quick-icon-shape");
+            boolean focused = tile.hasFocus();
+            boolean nothingMutedAccent = nothing && (("sound".equals(key) && !active) || ("dnd".equals(key) && active));
+            if (iconSurface != null) {
+                GradientDrawable shape = new GradientDrawable();
+                if (pixel) {
+                    // Android 17 / Material 3 Expressive: circular when inactive, rounded-square when active.
+                    shape.setShape(GradientDrawable.RECTANGLE);
+                    shape.setCornerRadius(dp(active ? 16 : 25));
+                } else {
+                    shape.setShape(GradientDrawable.OVAL);
                 }
-                if (compactGlyph != null) {
-                    compactGlyph.setTint(active ? p.textOnActive : (nothingMutedAccent ? p.accent : p.text));
+                int restFill = nothing && p.dark ? p.card : p.tileInactive;
+                shape.setColor(active ? p.tileActive : restFill);
+                if (focused) {
+                    shape.setStroke(dp(2), p.focus);
+                } else if (!p.dark && !active) {
+                    shape.setStroke(dp(1), p.border);
                 }
-                if (compactLabel != null) compactLabel.setTextColor(p.text);
-                if (compactState != null) {
-                    compactState.setTextColor(active ? p.accent : (nothingMutedAccent ? p.accent : p.muted));
-                }
-            } else if (pixel) {
-                tile.setBackgroundDrawable(new FocusSurfaceDrawable(
-                        active ? p.tileActive : p.tileInactive,
-                        active ? p.tileActive : p.border,
-                        p.focus, 18f, tile.hasFocus()));
-                if (compactGlyph != null) compactGlyph.setTint(active ? p.textOnActive : p.text);
-                if (compactLabel != null) compactLabel.setTextColor(active ? p.textOnActive : p.text);
-                if (compactState != null) compactState.setTextColor(active ? p.textOnActive : p.muted);
+                iconSurface.setBackgroundDrawable(shape);
             }
+            tile.setBackgroundColor(0x00000000);
+            if (compactGlyph != null) {
+                compactGlyph.setTint(active ? p.textOnActive : (nothingMutedAccent ? p.accent : p.text));
+            }
+            if (compactLabel != null) {
+                compactLabel.setTextColor(focused ? p.accent : p.text);
+            }
+            updateCompactFocusReadout();
             return;
         }
 
@@ -6441,7 +6585,7 @@ public class QinsLauncherActivity extends Activity {
             systemStatusExtras.setVisibility(extraText.length() == 0 ? View.GONE : View.VISIBLE);
         }
         QinsuiQuickSettingsManager.OemPalette qs =
-                QinsuiQuickSettingsManager.OemPalette.forAppearanceId(a.id);
+                QinsuiQuickSettingsManager.OemPalette.forContext(this, a.id);
         int qsSoundColor = mode == AudioManager.RINGER_MODE_NORMAL ? qs.text
                 : (qs.mono ? qs.accent : qs.muted);
         if (panelBluetoothStatus != null) panelBluetoothStatus.setTint(bt ? qs.accent : qs.muted);
@@ -6511,7 +6655,8 @@ public class QinsLauncherActivity extends Activity {
     private void toggleDoNotDisturb() {
         try { AudioManager audio = (AudioManager) getSystemService(Context.AUDIO_SERVICE); if (audio == null) return;
             audio.setRingerMode(audio.getRingerMode() == AudioManager.RINGER_MODE_SILENT ? AudioManager.RINGER_MODE_NORMAL : AudioManager.RINGER_MODE_SILENT);
-            if (quickPanelVisible) showQuickPanel(false); else updateQuickStates();
+            if (quickPanelVisible && quickPanelExpanded) showQuickPanel(false);
+            else updateQuickStates();
         } catch (RuntimeException error) { android.widget.Toast.makeText(this, "Quiet mode unavailable", android.widget.Toast.LENGTH_SHORT).show(); }
     }
 
@@ -6676,6 +6821,7 @@ public class QinsLauncherActivity extends Activity {
     private boolean isLongPressTargetTag(String tag) {
         return tag.startsWith("home:") || tag.startsWith("drawer:") ||
                 tag.startsWith("page-dot:") || tag.startsWith("quick:") ||
+                "compact-quick-tile".equals(tag) ||
                 "home:drawer-trigger".equals(tag) || "pages".equals(tag);
     }
 
@@ -6699,6 +6845,7 @@ public class QinsLauncherActivity extends Activity {
         }
         if (!(target.getTag() instanceof String)) return false;
         String tag = (String) target.getTag();
+        if ("compact-quick-tile".equals(tag)) { showQuickSettingsEditor(true); return true; }
         if ("home:clock".equals(tag)) { showClockStylePicker(); return true; }
         if ("home:widget-stack".equals(tag)) { showMusicWidgetActions(); return true; }
         if ("pages".equals(tag) || tag.startsWith("page-dot:")) { showAddPageDialog(); return true; }
@@ -6791,6 +6938,40 @@ public class QinsLauncherActivity extends Activity {
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (flashlightScreenOverlay != null) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                closeScreenFlashlight();
+                return true;
+            }
+            return true;
+        }
+        // Explicit deterministic D-pad navigation for Compact Quick Settings so focus
+        // never leaks onto Home views behind the overlay and DOWN reliably expands it.
+        if (edgePanelOverlay == null && quickPanelVisible && !quickPanelExpanded &&
+                compactPanelView != null && !compactQuickTiles.isEmpty()) {
+            int code = event.getKeyCode();
+            if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                    int delta = (code == KeyEvent.KEYCODE_DPAD_RIGHT) ? 1 : -1;
+                    compactFocusIndex = clamp(compactFocusIndex + delta, 0, compactQuickTiles.size() - 1);
+                    compactQuickTiles.get(compactFocusIndex).requestFocus();
+                    updateCompactFocusReadout();
+                }
+                return true;
+            }
+            if (code == KeyEvent.KEYCODE_DPAD_DOWN) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                    showQuickPanel(true);
+                }
+                return true;
+            }
+            if (code == KeyEvent.KEYCODE_DPAD_UP) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                    showHome(false);
+                }
+                return true;
+            }
+        }
         if (quickPanelVisible && quickPanelExpanded && quickPanelScrollView != null &&
                 ThemeManager.APPEARANCE_NOTHING.equals(appearance().id) &&
                 event.getAction() == KeyEvent.ACTION_DOWN &&
@@ -6807,13 +6988,6 @@ public class QinsLauncherActivity extends Activity {
                     return true;
                 }
             }
-        }
-        if (flashlightScreenOverlay != null) {
-            if (event.getAction() == KeyEvent.ACTION_DOWN) {
-                closeScreenFlashlight();
-                return true;
-            }
-            return true;
         }
         if (drawerTriggerKeyActive && event.getAction() == KeyEvent.ACTION_UP) {
             drawerTriggerKeyActive = false;
