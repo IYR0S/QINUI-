@@ -129,6 +129,7 @@ public class QinsLauncherActivity extends Activity {
     private TextView clockView;
     private View clockEditorPreviewCard;
     private LinearLayout homeWidgetArea;
+    private View homeDrawerTrigger;
     private int homeWidgetIndex = 0;
     private android.content.BroadcastReceiver notificationReceiver = new android.content.BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -472,7 +473,7 @@ public class QinsLauncherActivity extends Activity {
         appsNavButton.setPadding(dp(7), 0, dp(7), 0);
         appsNavButton.setFocusable(true);
         appsNavButton.setFocusableInTouchMode(false);
-        appsNavButton.setVisibility(View.VISIBLE);
+        appsNavButton.setVisibility(View.GONE);
         styleSurface(appsNavButton, a.surface, a.border, a.focus, a.tileCornerDp);
         appsNavButton.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -1838,20 +1839,51 @@ public class QinsLauncherActivity extends Activity {
         }
         homeContent.addView(top, topParams);
 
-        LinearLayout spacer = new LinearLayout(this);
-        spacer.setOrientation(LinearLayout.VERTICAL);
-        spacer.setGravity(Gravity.CENTER_HORIZONTAL);
-        spacer.setFocusable(true);
-        spacer.setFocusableInTouchMode(false);
-        spacer.setClickable(true);
-        spacer.setClipChildren(false);
-        spacer.setClipToPadding(false);
-        spacer.setTag("home:drawer-trigger");
-        spacer.setContentDescription(getString(R.string.launcher_open_all_apps));
-        spacer.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { drawerPage = 0; showDrawer(false); } });
-        homeWidgetArea = spacer; buildHomeWidget(a);
-        spacer.addView(new View(this), new LinearLayout.LayoutParams(-1, 0, 1));
-        homeContent.addView(spacer, new LinearLayout.LayoutParams(-1, 0, 1));
+        // Widget container directly beneath the clock (only widget sub-elements take focus).
+        homeWidgetArea = new LinearLayout(this);
+        homeWidgetArea.setOrientation(LinearLayout.VERTICAL);
+        homeWidgetArea.setGravity(Gravity.CENTER_HORIZONTAL);
+        homeWidgetArea.setClipChildren(false);
+        homeWidgetArea.setClipToPadding(false);
+        buildHomeWidget(a);
+        homeContent.addView(homeWidgetArea, new LinearLayout.LayoutParams(-1, -2));
+
+        // Clean focusable middle gap between clock/widget and Home app icons.
+        // Invisible at rest; when focused, displays a minimal focus bar and OK opens App Drawer.
+        final QinsuiQuickSettingsManager.OemPalette hp = QinsuiQuickSettingsManager.OemPalette.forContext(this, a.id);
+        LinearLayout drawerGap = new LinearLayout(this);
+        drawerGap.setOrientation(LinearLayout.VERTICAL);
+        drawerGap.setGravity(Gravity.CENTER);
+        drawerGap.setMinimumHeight(dp(18));
+        drawerGap.setFocusable(true);
+        drawerGap.setFocusableInTouchMode(false);
+        drawerGap.setClickable(true);
+        drawerGap.setClipChildren(false);
+        drawerGap.setClipToPadding(false);
+        drawerGap.setTag("home:drawer-trigger");
+        drawerGap.setContentDescription(getString(R.string.launcher_open_all_apps));
+        final View focusBar = new View(this);
+        GradientDrawable barShape = new GradientDrawable();
+        barShape.setShape(GradientDrawable.RECTANGLE);
+        barShape.setCornerRadius(dp(3));
+        barShape.setColor(hp.focus);
+        focusBar.setBackgroundDrawable(barShape);
+        focusBar.setVisibility(View.INVISIBLE);
+        drawerGap.addView(focusBar, new LinearLayout.LayoutParams(dp(44), dp(4)));
+        drawerGap.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override public void onFocusChange(View v, boolean hasFocus) {
+                focusBar.setVisibility(hasFocus ? View.VISIBLE : View.INVISIBLE);
+            }
+        });
+        drawerGap.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                drawerSearchQuery = "";
+                drawerPage = 0;
+                showDrawer(false);
+            }
+        });
+        homeDrawerTrigger = drawerGap;
+        homeContent.addView(drawerGap, new LinearLayout.LayoutParams(-1, 0, 1));
         pageContent.addView(homeContent, new LinearLayout.LayoutParams(-1, 0, 1));
 
         boolean hideApps = isHomeAppsHidden();
@@ -1873,28 +1905,6 @@ public class QinsLauncherActivity extends Activity {
         pageContent.addView(appRow, dockParams);
         if (hideApps) {
             appRow.setVisibility(View.GONE);
-            QinsuiQuickSettingsManager.OemPalette hp = QinsuiQuickSettingsManager.OemPalette.forContext(this, a.id);
-            LinearLayout appsDock = new LinearLayout(this);
-            appsDock.setGravity(Gravity.CENTER);
-            TextView openAppsPill = new TextView(this);
-            openAppsPill.setText("⊞  " + getString(R.string.launcher_apps));
-            openAppsPill.setTextColor(hp.text);
-            openAppsPill.setTextSize(11);
-            openAppsPill.setTypeface(hp.mono ? Typeface.MONOSPACE : Typeface.SANS_SERIF, Typeface.BOLD);
-            openAppsPill.setGravity(Gravity.CENTER);
-            openAppsPill.setPadding(dp(18), 0, dp(18), 0);
-            openAppsPill.setFocusable(true);
-            openAppsPill.setFocusableInTouchMode(false);
-            openAppsPill.setClickable(true);
-            openAppsPill.setTag("home:drawer-trigger");
-            styleSurface(openAppsPill, hp.card, hp.border, hp.focus, hp.mono ? 14f : 18f);
-            openAppsPill.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) { drawerSearchQuery = ""; drawerPage = 0; showDrawer(false); }
-            });
-            appsDock.addView(openAppsPill, new LinearLayout.LayoutParams(-2, dp(32)));
-            LinearLayout.LayoutParams adLp = new LinearLayout.LayoutParams(-1, dp(38));
-            adLp.bottomMargin = dp(4);
-            pageContent.addView(appsDock, adLp);
         } else {
             populateHomeApps(a);
         }
@@ -1921,7 +1931,7 @@ public class QinsLauncherActivity extends Activity {
         updateNavigationButton();
 
         if (editMode && !hideApps && selectedHomeIndex >= 0) focusHomeIndex(selectedHomeIndex);
-        else spacer.requestFocus();
+        else drawerGap.requestFocus();
     }
 
     /** Classic stock QINS launcher home layout when the Modern UI Update toggle is turned OFF. */
@@ -1965,9 +1975,10 @@ public class QinsLauncherActivity extends Activity {
         spacer.setClickable(true);
         spacer.setTag("home:drawer-trigger");
         spacer.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { drawerPage = 0; showDrawer(false); }
+            @Override public void onClick(View v) { drawerSearchQuery = ""; drawerPage = 0; showDrawer(false); }
         });
         homeWidgetArea = null;
+        homeDrawerTrigger = spacer;
         container.addView(spacer, new LinearLayout.LayoutParams(-1, 0, 1f));
 
         appRow = new LinearLayout(this);
@@ -7935,8 +7946,17 @@ public class QinsLauncherActivity extends Activity {
         return findViewByTagRecursive(homeWidgetArea, "home:widget-btn:0");
     }
 
+    private boolean focusHomeDrawerTrigger() {
+        if (homeDrawerTrigger != null && homeDrawerTrigger.isFocusable()
+                && homeDrawerTrigger.getVisibility() == View.VISIBLE) {
+            homeDrawerTrigger.requestFocus();
+            return true;
+        }
+        return false;
+    }
+
     private boolean focusFirstHomeApp() {
-        if (appRow != null && appRow.getChildCount() > 0) {
+        if (appRow != null && appRow.getVisibility() == View.VISIBLE && appRow.getChildCount() > 0) {
             appRow.getChildAt(0).requestFocus();
             return true;
         }
@@ -8184,6 +8204,8 @@ public class QinsLauncherActivity extends Activity {
                  event.getKeyCode() == KeyEvent.KEYCODE_F1)) {
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
                 drawerTriggerKeyActive = true;
+                drawerSearchQuery = "";
+                drawerPage = 0;
                 showDrawer(false);
             }
             return true;
@@ -8336,9 +8358,8 @@ public class QinsLauncherActivity extends Activity {
             showDrawer(false);
             return true;
         }
-        // Keep Home vertical focus predictable between topBar <-> clock <-> widget-info <-> widget-btns <-> apps.
-        // Only open Quick Settings on DOWN from the bottom/neutral Home area, or expand
-        // from the compact shade on a second distinct press.
+        // Keep Home vertical focus predictable:
+        // topBar <-> clock <-> widget-info <-> widget-btns <-> [drawer-trigger gap] <-> apps -> Quick Settings.
         if (keyCode == KeyEvent.KEYCODE_DPAD_UP && event.getRepeatCount() == 0 &&
                 !quickPanelVisible && !drawerVisible && !editMode && folderOverlay == null) {
             boolean onAppOrDot = currentTag instanceof String &&
@@ -8348,6 +8369,13 @@ public class QinsLauncherActivity extends Activity {
                       !((String) currentTag).startsWith("home:widget-")) ||
                      ((String) currentTag).startsWith("page-dot:"));
             if (onAppOrDot) {
+                if (focusHomeDrawerTrigger()) return true;
+                View playBtn = findHomeWidgetPlayButton();
+                if (playBtn != null) { playBtn.requestFocus(); return true; }
+                View widget = findHomeWidgetFocusTarget();
+                if (widget != null) { widget.requestFocus(); return true; }
+                if (clockView != null && clockView.isFocusable()) { clockView.requestFocus(); return true; }
+            } else if ("home:drawer-trigger".equals(currentTag)) {
                 View playBtn = findHomeWidgetPlayButton();
                 if (playBtn != null) { playBtn.requestFocus(); return true; }
                 View widget = findHomeWidgetFocusTarget();
@@ -8357,7 +8385,7 @@ public class QinsLauncherActivity extends Activity {
                 View info = findHomeWidgetFocusTarget();
                 if (info != null) { info.requestFocus(); return true; }
                 if (clockView != null && clockView.isFocusable()) { clockView.requestFocus(); return true; }
-            } else if (isWidgetCardDescendant(currentFocus) || "home:drawer-trigger".equals(currentTag)) {
+            } else if (isWidgetCardDescendant(currentFocus)) {
                 if (clockView != null && clockView.isFocusable()) { clockView.requestFocus(); return true; }
             } else if ("home:clock".equals(currentTag)) {
                 if (themeButton != null && themeButton.isFocusable()) { themeButton.requestFocus(); return true; }
@@ -8374,20 +8402,29 @@ public class QinsLauncherActivity extends Activity {
                     if (clockView != null && clockView.isFocusable()) { clockView.requestFocus(); return true; }
                     View widget = findHomeWidgetFocusTarget();
                     if (widget != null) { widget.requestFocus(); return true; }
+                    if (focusHomeDrawerTrigger()) return true;
                     if (focusFirstHomeApp()) return true;
                 }
                 if ("home:clock".equals(currentTag)) {
                     View widget = findHomeWidgetFocusTarget();
                     if (widget != null) { widget.requestFocus(); return true; }
+                    if (focusHomeDrawerTrigger()) return true;
                     if (focusFirstHomeApp()) return true;
                 }
                 if ("home:widget-info".equals(currentTag)) {
                     View playBtn = findHomeWidgetPlayButton();
                     if (playBtn != null) { playBtn.requestFocus(); return true; }
+                    if (focusHomeDrawerTrigger()) return true;
                     if (focusFirstHomeApp()) return true;
                 }
                 if (isWidgetCardDescendant(currentFocus)) {
+                    if (focusHomeDrawerTrigger()) return true;
                     if (focusFirstHomeApp()) return true;
+                }
+                if ("home:drawer-trigger".equals(currentTag)) {
+                    if (focusFirstHomeApp()) return true;
+                    showCompactQuickPanel(true);
+                    return true;
                 }
                 showCompactQuickPanel(true);
                 return true;
@@ -8439,7 +8476,7 @@ public class QinsLauncherActivity extends Activity {
             boolean rtl = isRtlLayout();
             if ("home:drawer-trigger".equals(tag) &&
                     (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) &&
-                    appRow != null && appRow.getChildCount() > 0) {
+                    appRow != null && appRow.getVisibility() == View.VISIBLE && appRow.getChildCount() > 0) {
                 boolean physicalLeft = keyCode == KeyEvent.KEYCODE_DPAD_LEFT;
                 int edge = 0;
                 for (int i = 1; i < appRow.getChildCount(); i++) {
