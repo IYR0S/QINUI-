@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.GET_TASKS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="19" />
     <application android:name=".QinsApplication" android:allowBackup="true" android:label="QINS UI Studio"
         android:supportsRtl="true" android:theme="@style/AppTheme">
@@ -23,6 +25,13 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+        <service android:name=".QinsHomeWatchService" android:exported="false" />
+        <receiver android:name=".QinsBootReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <service android:name=".bt.TransferService" android:exported="false" />
         <activity android:name=".bt.BtTransferActivity"
             android:label="@string/w2q_qin_app_name"

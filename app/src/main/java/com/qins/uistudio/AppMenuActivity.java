@@ -34,13 +34,13 @@ public class AppMenuActivity extends StudioActivity {
         if (homeStatus == null) return;
         boolean bridgeMode = HomeModeManager.isBridgeModeEnabled(this);
         if (bridgeMode) {
-            boolean bridgeActive = HomeModeManager.isAccessibilityBridgeEnabled(this);
+            boolean active = HomeModeManager.isSingleLauncherActive(this) && ThemeManager.isModernUiEnabled(this);
             String stockPkg = HomeModeManager.getStockLauncherSummary(this);
-            if (bridgeActive) {
-                homeStatus.setText("✓ פעיל במצב לאונצ'ר יחיד — אנדרואיד מזהה רק לאונצ'ר אחד ולא ישאל איזה לאונצ'ר לבחור.\n"
+            if (active) {
+                homeStatus.setText("✓ פעיל אוטומטית במצב לאונצ'ר יחיד — ללא צורך בנגישות, ללא ADB וללא בחירת לאונצ'ר.\n"
                         + "לאונצ'ר מקורי זוהה: " + stockPkg);
             } else {
-                homeStatus.setText("⚠ להפעלה בלי 2 לאונצ'רים: לחץ למטה והפעל ב'נגישות' את \"עדכון ממשק QINS UI\" (חד-פעמי, בלי מחשב).\n"
+                homeStatus.setText("○ מצב לאונצ'ר יחיד מוכן (ללא נגישות וללא 2 לאונצ'רים). לחץ להפעלה מיידית.\n"
                         + "לאונצ'ר מקורי זוהה: " + stockPkg);
             }
         } else {
@@ -53,10 +53,11 @@ public class AppMenuActivity extends StudioActivity {
 
     private void buildMenu() {
         HomeModeManager.applyHomeAliasState(this);
+        QinsHomeWatchService.sync(this);
         final ThemeManager.Appearance a = ThemeManager.getAppearance(this);
         final boolean modernUi = ThemeManager.isModernUiEnabled(this);
         final boolean bridgeMode = HomeModeManager.isBridgeModeEnabled(this);
-        final boolean bridgeActive = HomeModeManager.isAccessibilityBridgeEnabled(this);
+        final boolean singleActive = HomeModeManager.isSingleLauncherActive(this);
         final QinsuiQuickSettingsManager.OemPalette pal =
                 QinsuiQuickSettingsManager.OemPalette.forContext(this, a.id);
         final int bgCol = modernUi ? pal.bg : a.background;
@@ -105,11 +106,16 @@ public class AppMenuActivity extends StudioActivity {
             @Override public void onClick(View v) {
                 boolean next = !modernUi;
                 ThemeManager.setModernUiEnabled(AppMenuActivity.this, next);
-                if (!next && bridgeMode && bridgeActive) {
+                if (!next && bridgeMode) {
                     android.widget.Toast.makeText(AppMenuActivity.this,
                             "עדכון הממשק כובה — חוזר ללאונצ'ר המקורי של QINS",
                             android.widget.Toast.LENGTH_SHORT).show();
                     HomeModeManager.launchStockLauncher(AppMenuActivity.this);
+                    finish();
+                    return;
+                }
+                if (next && bridgeMode) {
+                    HomeModeManager.activateSingleLauncherNow(AppMenuActivity.this);
                     finish();
                     return;
                 }
@@ -133,7 +139,7 @@ public class AppMenuActivity extends StudioActivity {
 
         TextView homeHeading = new TextView(this);
         homeHeading.setText(bridgeMode
-                ? "מצב לאונצ'ר יחיד (עדכון ללאונצ'ר המקורי)"
+                ? "מצב לאונצ'ר יחיד (אוטומטי · ללא נגישות)"
                 : "מצב לאונצ'ר נפרד (גיבוי)");
         homeHeading.setTextSize(13);
         homeHeading.setTypeface(modernUi && pal.mono ? Typeface.MONOSPACE : Typeface.SANS_SERIF, Typeface.BOLD);
@@ -149,13 +155,14 @@ public class AppMenuActivity extends StudioActivity {
 
         if (bridgeMode) {
             Button enableBridgeBtn = new Button(this);
-            enableBridgeBtn.setText(bridgeActive
-                    ? "⚙ הגדרות נגישות (שירות העדכון פעיל ✓)"
-                    : "⚡ הפעל שירות עדכון ממשק (נגישות)");
-            if (!bridgeActive) enableBridgeBtn.setTag("primary");
+            enableBridgeBtn.setText(singleActive && modernUi
+                    ? "🏠 פתח מסך בית QINS (שירות העדכון פעיל ✓)"
+                    : "⚡ הפעל עכשיו (לאונצ'ר יחיד · בלי בחירה)");
+            if (!(singleActive && modernUi)) enableBridgeBtn.setTag("primary");
             enableBridgeBtn.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
-                    HomeModeManager.openAccessibilitySettings(AppMenuActivity.this);
+                    HomeModeManager.activateSingleLauncherNow(AppMenuActivity.this);
+                    finish();
                 }
             });
             LinearLayout.LayoutParams ebLp = new LinearLayout.LayoutParams(-1, -2);
@@ -163,7 +170,7 @@ public class AppMenuActivity extends StudioActivity {
             homeCard.addView(enableBridgeBtn, ebLp);
 
             Button switchFallbackBtn = new Button(this);
-            switchFallbackBtn.setText("גיבוי: עבור למצב לאונצ'ר נפרד (אם אין נגישות)");
+            switchFallbackBtn.setText("גיבוי: עבור למצב לאונצ'ר נפרד (רגיל)");
             switchFallbackBtn.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     HomeModeManager.setMode(AppMenuActivity.this, HomeModeManager.MODE_HOME_LAUNCHER);
@@ -190,11 +197,11 @@ public class AppMenuActivity extends StudioActivity {
             switchBridgeBtn.setText("⚡ חזור למצב לאונצ'ר יחיד (ללא בחירת לאונצ'ר)");
             switchBridgeBtn.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
-                    HomeModeManager.setMode(AppMenuActivity.this, HomeModeManager.MODE_BRIDGE);
+                    HomeModeManager.activateSingleLauncherNow(AppMenuActivity.this);
                     android.widget.Toast.makeText(AppMenuActivity.this,
-                            "עברת למצב לאונצ'ר יחיד — הפעל בנגישות את 'עדכון ממשק QINS UI'.",
-                            android.widget.Toast.LENGTH_LONG).show();
-                    buildMenu();
+                            "מצב לאונצ'ר יחיד הופעל אוטומטית!",
+                            android.widget.Toast.LENGTH_SHORT).show();
+                    finish();
                 }
             });
             homeCard.addView(switchBridgeBtn, new LinearLayout.LayoutParams(-1, -2));

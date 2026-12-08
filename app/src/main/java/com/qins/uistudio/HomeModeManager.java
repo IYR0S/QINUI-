@@ -52,6 +52,7 @@ public final class HomeModeManager {
                 .putString(KEY_MODE, normalized)
                 .commit();
         applyHomeAliasState(context);
+        QinsHomeWatchService.sync(context);
     }
 
     /**
@@ -101,6 +102,32 @@ public final class HomeModeManager {
         } catch (RuntimeException ignored) {
             return false;
         }
+    }
+
+    /** Returns true if Single-Launcher Bridge is actively running (automatic API-19 watcher or Accessibility). */
+    public static boolean isSingleLauncherActive(Context context) {
+        return QinsHomeWatchService.isRunning() || isAccessibilityBridgeEnabled(context);
+    }
+
+    /**
+     * Activates Single-Launcher mode instantaneously inside the app — requires NO Accessibility
+     * Settings, NO ADB, and NO root on Android 4.4.4 (Qin 1s+ / Mocor5).
+     */
+    public static void activateSingleLauncherNow(Context context) {
+        if (context == null) return;
+        ThemeManager.setModernUiEnabled(context, true);
+        setMode(context, MODE_BRIDGE);
+        QinsHomeWatchService.sync(context);
+        try {
+            Intent home = new Intent(context, QinsLauncherActivity.class);
+            home.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                    | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+            home.putExtra(QinsLauncherActivity.EXTRA_FROM_HOME_BRIDGE, true);
+            context.startActivity(home);
+        } catch (RuntimeException ignored) { }
     }
 
     /** Returns true if QinsHomeBridgeService is currently enabled/running in Accessibility. */
@@ -166,36 +193,26 @@ public final class HomeModeManager {
         return sb.toString();
     }
 
-    /** Opens Android Accessibility Settings so the user can flip QinsHomeBridgeService ON. */
+    /** Opens Android Accessibility Settings if present on the ROM. */
     public static void openAccessibilitySettings(Context context) {
         if (context == null) return;
         try {
             Intent intent = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             context.startActivity(intent);
-            Toast.makeText(context,
-                    "בחר 'עדכון ממשק QINS UI' והפעל אותו, ואז לחץ על מקש הבית",
-                    Toast.LENGTH_LONG).show();
         } catch (RuntimeException unavailable) {
-            try {
-                Intent fallback = new Intent(Settings.ACTION_SETTINGS);
-                fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                context.startActivity(fallback);
-                Toast.makeText(context,
-                        "פתח 'נגישות' (Accessibility) בהגדרות והפעל את 'עדכון ממשק QINS UI'",
-                        Toast.LENGTH_LONG).show();
-            } catch (RuntimeException ignored) {
-                Toast.makeText(context,
-                        "הגדרות נגישות אינן זמינות — ניתן לעבור למצב לאונצ'ר רגיל למטה",
-                        Toast.LENGTH_LONG).show();
-            }
+            Toast.makeText(context,
+                    "אין תפריט נגישות במכשיר — מצב הלאונצ'ר היחיד האוטומטי עובד גם בלעדיו!",
+                    Toast.LENGTH_LONG).show();
         }
     }
 
     /** Explicitly sends the user to the genuine stock QINS1 launcher (e.g. when Modern UI is turned OFF). */
     public static boolean launchStockLauncher(Context context) {
         if (context == null) return false;
-        QinsHomeBridgeService.pauseBriefly(1500L);
+        QinsHomeWatchService.pauseBriefly(2000L);
+        QinsHomeBridgeService.pauseBriefly(2000L);
+        QinsHomeWatchService.sync(context);
         Set<String> stockPkgs = discoverStockLauncherPackages(context);
         PackageManager pm = context.getPackageManager();
         for (String pkg : stockPkgs) {

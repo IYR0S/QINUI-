@@ -351,8 +351,10 @@ public final class ThemeManager {
     }
 
     public static boolean setModernUiEnabled(Context context, boolean enabled) {
-        return context.getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE)
+        boolean saved = context.getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE)
                 .edit().putBoolean(MODERN_UI_KEY, enabled).commit();
+        QinsHomeWatchService.sync(context);
+        return saved;
     }
 
     /** Classic stock QINS launcher palette used when the modern UI update is switched off. */

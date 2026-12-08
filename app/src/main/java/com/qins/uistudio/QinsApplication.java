@@ -36,6 +36,7 @@ public class QinsApplication extends Application {
             }
         });
         HomeModeManager.applyHomeAliasState(this);
+        QinsHomeWatchService.sync(this);
         Log.i(TAG, "Crash logger initialized");
     }
 }

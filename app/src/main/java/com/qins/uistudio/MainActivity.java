@@ -78,30 +78,30 @@ public class MainActivity extends StudioActivity {
         page.addView(hint, hintParams);
 
         HomeModeManager.applyHomeAliasState(this);
+        QinsHomeWatchService.sync(this);
         boolean bridgeMode = HomeModeManager.isBridgeModeEnabled(this);
-        boolean bridgeActive = HomeModeManager.isAccessibilityBridgeEnabled(this);
+        boolean singleActive = HomeModeManager.isSingleLauncherActive(this) && modern;
 
-        if (bridgeMode && !bridgeActive) {
-            Button activateBtn = new Button(this);
-            activateBtn.setText("⚡ הפעל עדכון ממשק (לאונצ'ר יחיד · ללא בחירה)");
-            activateBtn.setTag("primary");
-            activateBtn.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    ThemeManager.setModernUiEnabled(MainActivity.this, true);
-                    HomeModeManager.openAccessibilitySettings(MainActivity.this);
-                }
-            });
-            LinearLayout.LayoutParams abLp = new LinearLayout.LayoutParams(-1, -2);
-            abLp.bottomMargin = dp(8);
-            page.addView(activateBtn, abLp);
-        }
+        Button activateBtn = new Button(this);
+        activateBtn.setText(singleActive
+                ? "✓ עדכון ממשק QINS UI פעיל (לאונצ'ר יחיד) · פתח מסך בית"
+                : "⚡ הפעל עדכון ממשק QINS UI (לאונצ'ר יחיד · ללא הגדרות)");
+        activateBtn.setTag("primary");
+        activateBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                HomeModeManager.activateSingleLauncherNow(MainActivity.this);
+                finish();
+            }
+        });
+        LinearLayout.LayoutParams abLp = new LinearLayout.LayoutParams(-1, -2);
+        abLp.bottomMargin = dp(8);
+        page.addView(activateBtn, abLp);
 
-        addButton(page, "🎨 סטודיו ערכות נושא (Good Lock)", ThemeStudioActivity.class, !bridgeMode || bridgeActive);
+        addButton(page, "🎨 סטודיו ערכות נושא (Good Lock)", ThemeStudioActivity.class, false);
         addButton(page, "⚙ תפריט הגדרות ומצב לאונצ'ר יחיד", AppMenuActivity.class, false);
         addButton(page, "🏠 סטודיו מסך בית", HomeStudioActivity.class, false);
         addButton(page, "🎵 הגדרות ווידג'ט מוזיקה", MusicWidgetSettingsActivity.class, false);
         addButton(page, "⇄ " + getString(R.string.w2q_qin_app_name), com.qins.uistudio.bt.BtTransferActivity.class, false);
-        addButton(page, "↩ פתח מסך בית QINS", QinsLauncherActivity.class, false);
 
         setContentView(scroll);
         if (page.getChildCount() > 2) page.getChildAt(2).requestFocus();

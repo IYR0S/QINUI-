@@ -226,6 +226,7 @@ public class QinsLauncherActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         setTheme(R.style.AppTheme);
         super.onCreate(state);
+        QinsHomeWatchService.sync(this);
         if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_FROM_HOME_BRIDGE, false)) {
             overridePendingTransition(0, 0);
         }
@@ -4700,8 +4701,7 @@ public class QinsLauncherActivity extends Activity {
                         } else if (which == idxClassic) {
                             boolean nextModern = !modernUi;
                             ThemeManager.setModernUiEnabled(QinsLauncherActivity.this, nextModern);
-                            if (!nextModern && HomeModeManager.isBridgeModeEnabled(QinsLauncherActivity.this)
-                                    && HomeModeManager.isAccessibilityBridgeEnabled(QinsLauncherActivity.this)) {
+                            if (!nextModern && HomeModeManager.isBridgeModeEnabled(QinsLauncherActivity.this)) {
                                 android.widget.Toast.makeText(QinsLauncherActivity.this,
                                         "עדכון הממשק כובה — חוזר ללאונצ'ר המקורי של QINS",
                                         android.widget.Toast.LENGTH_SHORT).show();
