@@ -32,15 +32,32 @@
         <activity android:name=".AppMenuActivity" android:label="@string/app_menu_title" />
         <activity android:name=".HomeStudioActivity" android:label="@string/home_studio" />
         <activity android:name=".ThemeStudioActivity" android:label="@string/theme_studio" />
+        <service android:name=".QinsHomeBridgeService"
+            android:label="@string/home_bridge_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/qins_home_bridge_service" />
+        </service>
         <activity android:name=".QinsLauncherActivity" android:label="@string/qins_home"
             android:launchMode="singleTask" android:clearTaskOnLaunch="true"
-            android:stateNotNeeded="true" android:exported="true">
+            android:stateNotNeeded="true" android:excludeFromRecents="true"
+            android:exported="true" />
+        <activity-alias android:name=".QinsHomeAlias"
+            android:targetActivity=".QinsLauncherActivity"
+            android:label="@string/qins_home"
+            android:enabled="false"
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
-        </activity>
+        </activity-alias>
         <activity android:name=".MainActivity" android:label="QINS UI Studio" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

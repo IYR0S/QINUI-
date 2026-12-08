@@ -120,4 +120,6 @@
     <string name="launcher_edge_settings">הגדרות לוח Edge</string>
     <string name="launcher_edge_choose_apps">בחר אפליקציות ללוח Edge</string>
     <string name="launcher_edge_disable">כיבוי לוח Edge</string>
+    <string name="home_bridge_service_label">עדכון ממשק QINS UI</string>
+    <string name="home_bridge_service_description">מפעיל את ממשק QINS UI ישירות במקום מסך הבית המקורי בלי ליצור 2 לאונצ\'רים ובלי שאלת בחירת לאונצ\'ר. אינו קורא תוכן מהמסך.</string>
 </resources>

@@ -35,6 +35,7 @@ public class QinsApplication extends Application {
                 if (previousHandler != null) previousHandler.uncaughtException(thread, error);
             }
         });
+        HomeModeManager.applyHomeAliasState(this);
         Log.i(TAG, "Crash logger initialized");
     }
 }

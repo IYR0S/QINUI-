@@ -77,8 +77,27 @@ public class MainActivity extends StudioActivity {
         hintParams.bottomMargin = dp(14);
         page.addView(hint, hintParams);
 
-        addButton(page, "🎨 סטודיו ערכות נושא (Good Lock)", ThemeStudioActivity.class, true);
-        addButton(page, "⚙ תפריט הגדרות ולאונצ'ר ברירת מחדל", AppMenuActivity.class, false);
+        HomeModeManager.applyHomeAliasState(this);
+        boolean bridgeMode = HomeModeManager.isBridgeModeEnabled(this);
+        boolean bridgeActive = HomeModeManager.isAccessibilityBridgeEnabled(this);
+
+        if (bridgeMode && !bridgeActive) {
+            Button activateBtn = new Button(this);
+            activateBtn.setText("⚡ הפעל עדכון ממשק (לאונצ'ר יחיד · ללא בחירה)");
+            activateBtn.setTag("primary");
+            activateBtn.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    ThemeManager.setModernUiEnabled(MainActivity.this, true);
+                    HomeModeManager.openAccessibilitySettings(MainActivity.this);
+                }
+            });
+            LinearLayout.LayoutParams abLp = new LinearLayout.LayoutParams(-1, -2);
+            abLp.bottomMargin = dp(8);
+            page.addView(activateBtn, abLp);
+        }
+
+        addButton(page, "🎨 סטודיו ערכות נושא (Good Lock)", ThemeStudioActivity.class, !bridgeMode || bridgeActive);
+        addButton(page, "⚙ תפריט הגדרות ומצב לאונצ'ר יחיד", AppMenuActivity.class, false);
         addButton(page, "🏠 סטודיו מסך בית", HomeStudioActivity.class, false);
         addButton(page, "🎵 הגדרות ווידג'ט מוזיקה", MusicWidgetSettingsActivity.class, false);
         addButton(page, "↩ פתח מסך בית QINS", QinsLauncherActivity.class, false);

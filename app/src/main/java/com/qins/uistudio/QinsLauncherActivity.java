@@ -221,18 +221,41 @@ public class QinsLauncherActivity extends Activity {
         return ThemeManager.getAppearance(this);
     }
 
+    public static final String EXTRA_FROM_HOME_BRIDGE = "from_home_bridge";
+
     @Override public void onCreate(Bundle state) {
         setTheme(R.style.AppTheme);
         super.onCreate(state);
+        if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_FROM_HOME_BRIDGE, false)) {
+            overridePendingTransition(0, 0);
+        }
         // Restore the launcher’s designed top row and use the full display.
         // QINS exposes its own signal indicator and navigation controls in this row.
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
                 WindowManager.LayoutParams.FLAG_FULLSCREEN);
         loadApps();
         buildShell();
-        if (getIntent().getBooleanExtra("open_quick_panel", false)) showQuickPanel(false);
+        if (getIntent() != null && getIntent().getBooleanExtra("open_quick_panel", false)) showQuickPanel(false);
         else {
             showHome(false);
+        }
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent != null && intent.getBooleanExtra(EXTRA_FROM_HOME_BRIDGE, false)) {
+            overridePendingTransition(0, 0);
+            if (flashlightScreenOverlay != null) closeScreenFlashlight();
+            if (folderOverlay != null) closeHomeFolder();
+            editMode = false;
+            selectedHomeIndex = -1;
+            quickPanelVisible = false;
+            quickPanelExpanded = false;
+            drawerVisible = false;
+            showHome(false);
+        } else if (intent != null && intent.getBooleanExtra("open_quick_panel", false)) {
+            showQuickPanel(false);
         }
     }
 
@@ -4634,8 +4657,18 @@ public class QinsLauncherActivity extends Activity {
                         } else if (which == idxGoodLock) {
                             showThemeEditor();
                         } else if (which == idxClassic) {
-                            ThemeManager.setModernUiEnabled(QinsLauncherActivity.this, !modernUi);
-                            refreshLauncherSurface();
+                            boolean nextModern = !modernUi;
+                            ThemeManager.setModernUiEnabled(QinsLauncherActivity.this, nextModern);
+                            if (!nextModern && HomeModeManager.isBridgeModeEnabled(QinsLauncherActivity.this)
+                                    && HomeModeManager.isAccessibilityBridgeEnabled(QinsLauncherActivity.this)) {
+                                android.widget.Toast.makeText(QinsLauncherActivity.this,
+                                        "עדכון הממשק כובה — חוזר ללאונצ'ר המקורי של QINS",
+                                        android.widget.Toast.LENGTH_SHORT).show();
+                                HomeModeManager.launchStockLauncher(QinsLauncherActivity.this);
+                                finish();
+                            } else {
+                                refreshLauncherSurface();
+                            }
                         } else {
                             setHomeAppsHidden(!hideApps);
                             refreshLauncherSurface();

@@ -32,15 +32,31 @@ public class AppMenuActivity extends StudioActivity {
 
     private void updateHomeStatus() {
         if (homeStatus == null) return;
-        boolean def = isQinsDefaultHome();
-        homeStatus.setText(def
-                ? "✓ מוגדר כלאונצ'ר ברירת מחדל — לא תידרש בחירה חוזרת. לשינוי בין הממשק החדש לרגיל השתמש במתג למעלה."
-                : "⚠ עדיין לא מוגדר כברירת מחדל — לחץ למטה ובחר QINS Home → תמיד (Always) כדי שלא ישאל כל פעם.");
+        boolean bridgeMode = HomeModeManager.isBridgeModeEnabled(this);
+        if (bridgeMode) {
+            boolean bridgeActive = HomeModeManager.isAccessibilityBridgeEnabled(this);
+            String stockPkg = HomeModeManager.getStockLauncherSummary(this);
+            if (bridgeActive) {
+                homeStatus.setText("✓ פעיל במצב לאונצ'ר יחיד — אנדרואיד מזהה רק לאונצ'ר אחד ולא ישאל איזה לאונצ'ר לבחור.\n"
+                        + "לאונצ'ר מקורי זוהה: " + stockPkg);
+            } else {
+                homeStatus.setText("⚠ להפעלה בלי 2 לאונצ'רים: לחץ למטה והפעל ב'נגישות' את \"עדכון ממשק QINS UI\" (חד-פעמי, בלי מחשב).\n"
+                        + "לאונצ'ר מקורי זוהה: " + stockPkg);
+            }
+        } else {
+            boolean def = HomeModeManager.isQinsDefaultHome(this);
+            homeStatus.setText(def
+                    ? "✓ מצב לאונצ'ר נפרד: מוגדר כברירת מחדל. ניתן לעבור למצב לאונצ'ר יחיד למטה."
+                    : "⚠ מצב לאונצ'ר נפרד: בחר QINS Home → תמיד (Always), או עבור למצב לאונצ'ר יחיד למטה.");
+        }
     }
 
     private void buildMenu() {
+        HomeModeManager.applyHomeAliasState(this);
         final ThemeManager.Appearance a = ThemeManager.getAppearance(this);
         final boolean modernUi = ThemeManager.isModernUiEnabled(this);
+        final boolean bridgeMode = HomeModeManager.isBridgeModeEnabled(this);
+        final boolean bridgeActive = HomeModeManager.isAccessibilityBridgeEnabled(this);
         final QinsuiQuickSettingsManager.OemPalette pal =
                 QinsuiQuickSettingsManager.OemPalette.forContext(this, a.id);
         final int bgCol = modernUi ? pal.bg : a.background;
@@ -83,19 +99,28 @@ public class AppMenuActivity extends StudioActivity {
         // Software-update toggle card (Modern UI ON vs Stock QINS Classic OFF)
         addItem(page, modernUi
                 ? "✓ עדכון ממשק QINS UI: מופעל (לחץ לכיבוי)"
-                : "○ עדכון ממשק QINS UI: כבוי · לאונצ'ר רגיל (לחץ להפעלה)",
+                : "○ עדכון ממשק QINS UI: כבוי · לאונצ'ר מקורי (לחץ להפעלה)",
                 true,
                 new View.OnClickListener() {
             @Override public void onClick(View v) {
-                ThemeManager.setModernUiEnabled(AppMenuActivity.this, !modernUi);
+                boolean next = !modernUi;
+                ThemeManager.setModernUiEnabled(AppMenuActivity.this, next);
+                if (!next && bridgeMode && bridgeActive) {
+                    android.widget.Toast.makeText(AppMenuActivity.this,
+                            "עדכון הממשק כובה — חוזר ללאונצ'ר המקורי של QINS",
+                            android.widget.Toast.LENGTH_SHORT).show();
+                    HomeModeManager.launchStockLauncher(AppMenuActivity.this);
+                    finish();
+                    return;
+                }
                 android.widget.Toast.makeText(AppMenuActivity.this,
-                        !modernUi ? "עדכון הממשק הופעל" : "חזרת לעיצוב הלאונצ'ר הרגיל של QINS",
+                        next ? "עדכון הממשק הופעל" : "חזרת ללאונצ'ר הרגיל של QINS",
                         android.widget.Toast.LENGTH_SHORT).show();
                 buildMenu();
             }
         });
 
-        // Default Home Launcher card (eliminates repeated launcher picker prompt)
+        // Single-Launcher Bridge / Home Mode Card (eliminates dual-launcher chooser)
         LinearLayout homeCard = new LinearLayout(this);
         homeCard.setOrientation(LinearLayout.VERTICAL);
         homeCard.setPadding(dp(12), dp(10), dp(12), dp(10));
@@ -107,7 +132,9 @@ public class AppMenuActivity extends StudioActivity {
         homeCard.setBackgroundDrawable(hcBg);
 
         TextView homeHeading = new TextView(this);
-        homeHeading.setText("לאונצ'ר ברירת מחדל (בלי לבחור כל פעם)");
+        homeHeading.setText(bridgeMode
+                ? "מצב לאונצ'ר יחיד (עדכון ללאונצ'ר המקורי)"
+                : "מצב לאונצ'ר נפרד (גיבוי)");
         homeHeading.setTextSize(13);
         homeHeading.setTypeface(modernUi && pal.mono ? Typeface.MONOSPACE : Typeface.SANS_SERIF, Typeface.BOLD);
         homeHeading.setTextColor(accentCol);
@@ -120,14 +147,57 @@ public class AppMenuActivity extends StudioActivity {
         homeStatus.setPadding(0, dp(4), 0, dp(8));
         homeCard.addView(homeStatus);
 
-        if (!isQinsDefaultHome()) {
-            Button setDefaultBtn = new Button(this);
-            setDefaultBtn.setText("הגדר את QINS כברירת מחדל (תמיד)");
-            setDefaultBtn.setTag("primary");
-            setDefaultBtn.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) { chooseDefaultHome(); }
+        if (bridgeMode) {
+            Button enableBridgeBtn = new Button(this);
+            enableBridgeBtn.setText(bridgeActive
+                    ? "⚙ הגדרות נגישות (שירות העדכון פעיל ✓)"
+                    : "⚡ הפעל שירות עדכון ממשק (נגישות)");
+            if (!bridgeActive) enableBridgeBtn.setTag("primary");
+            enableBridgeBtn.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    HomeModeManager.openAccessibilitySettings(AppMenuActivity.this);
+                }
             });
-            homeCard.addView(setDefaultBtn, new LinearLayout.LayoutParams(-1, -2));
+            LinearLayout.LayoutParams ebLp = new LinearLayout.LayoutParams(-1, -2);
+            ebLp.bottomMargin = dp(6);
+            homeCard.addView(enableBridgeBtn, ebLp);
+
+            Button switchFallbackBtn = new Button(this);
+            switchFallbackBtn.setText("גיבוי: עבור למצב לאונצ'ר נפרד (אם אין נגישות)");
+            switchFallbackBtn.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    HomeModeManager.setMode(AppMenuActivity.this, HomeModeManager.MODE_HOME_LAUNCHER);
+                    android.widget.Toast.makeText(AppMenuActivity.this,
+                            "עברת למצב לאונצ'ר נפרד — ניתן להגדיר כברירת מחדל.",
+                            android.widget.Toast.LENGTH_SHORT).show();
+                    buildMenu();
+                }
+            });
+            homeCard.addView(switchFallbackBtn, new LinearLayout.LayoutParams(-1, -2));
+        } else {
+            if (!HomeModeManager.isQinsDefaultHome(this)) {
+                Button setDefaultBtn = new Button(this);
+                setDefaultBtn.setText("הגדר את QINS כברירת מחדל (תמיד)");
+                setDefaultBtn.setTag("primary");
+                setDefaultBtn.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) { chooseDefaultHome(); }
+                });
+                LinearLayout.LayoutParams sdLp = new LinearLayout.LayoutParams(-1, -2);
+                sdLp.bottomMargin = dp(6);
+                homeCard.addView(setDefaultBtn, sdLp);
+            }
+            Button switchBridgeBtn = new Button(this);
+            switchBridgeBtn.setText("⚡ חזור למצב לאונצ'ר יחיד (ללא בחירת לאונצ'ר)");
+            switchBridgeBtn.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    HomeModeManager.setMode(AppMenuActivity.this, HomeModeManager.MODE_BRIDGE);
+                    android.widget.Toast.makeText(AppMenuActivity.this,
+                            "עברת למצב לאונצ'ר יחיד — הפעל בנגישות את 'עדכון ממשק QINS UI'.",
+                            android.widget.Toast.LENGTH_LONG).show();
+                    buildMenu();
+                }
+            });
+            homeCard.addView(switchBridgeBtn, new LinearLayout.LayoutParams(-1, -2));
         }
         LinearLayout.LayoutParams hcLp = new LinearLayout.LayoutParams(-1, -2);
         hcLp.bottomMargin = dp(10);
@@ -180,14 +250,7 @@ public class AppMenuActivity extends StudioActivity {
     }
 
     private boolean isQinsDefaultHome() {
-        try {
-            Intent home = new Intent(Intent.ACTION_MAIN);
-            home.addCategory(Intent.CATEGORY_HOME);
-            android.content.pm.ResolveInfo resolved = getPackageManager().resolveActivity(home,
-                    android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
-            return resolved != null && resolved.activityInfo != null &&
-                    getPackageName().equals(resolved.activityInfo.packageName);
-        } catch (RuntimeException ignored) { return false; }
+        return HomeModeManager.isQinsDefaultHome(this);
     }
 
     private void chooseDefaultHome() {
