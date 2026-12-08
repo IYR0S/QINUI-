@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.GET_TASKS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="19" />
     <application android:name=".QinsApplication" android:allowBackup="true" android:label="QINS UI Studio"
         android:supportsRtl="true" android:theme="@style/AppTheme">
@@ -23,6 +25,13 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+        <service android:name=".QinsHomeWatchService" android:exported="false" />
+        <receiver android:name=".QinsBootReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <service android:name=".bt.TransferService" android:exported="false" />
         <activity android:name=".bt.BtTransferActivity"
             android:label="@string/w2q_qin_app_name"
@@ -51,13 +60,32 @@
         <activity android:name=".AppMenuActivity" android:label="@string/app_menu_title" />
         <activity android:name=".HomeStudioActivity" android:label="@string/home_studio" />
         <activity android:name=".ThemeStudioActivity" android:label="@string/theme_studio" />
-        <activity android:name=".QinsLauncherActivity" android:label="@string/qins_home" android:exported="true">
+        <service android:name=".QinsHomeBridgeService"
+            android:label="@string/home_bridge_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/qins_home_bridge_service" />
+        </service>
+        <activity android:name=".QinsLauncherActivity" android:label="@string/qins_home"
+            android:launchMode="singleTask" android:clearTaskOnLaunch="true"
+            android:stateNotNeeded="true" android:excludeFromRecents="true"
+            android:exported="true" />
+        <activity-alias android:name=".QinsHomeAlias"
+            android:targetActivity=".QinsLauncherActivity"
+            android:label="@string/qins_home"
+            android:enabled="false"
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
-        </activity>
+        </activity-alias>
         <activity android:name=".MainActivity" android:label="QINS UI Studio" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

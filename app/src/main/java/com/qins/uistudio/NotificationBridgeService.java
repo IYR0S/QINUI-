@@ -34,6 +34,120 @@ public final class NotificationBridgeService extends NotificationListenerService
     private static final Object LOCK = new Object();
     private static final ArrayList<NotificationItem> CACHE = new ArrayList<NotificationItem>();
 
+    /** Cached track info captured from standard Android 4.4 music broadcasts (works even without Notification Access). */
+    public static final class BroadcastTrack {
+        public final String title;
+        public final String artist;
+        public final String album;
+        public final String packageName;
+        public final boolean playing;
+        public final long updatedAt;
+
+        BroadcastTrack(String title, String artist, String album, String packageName, boolean playing, long updatedAt) {
+            this.title = title == null ? "" : title;
+            this.artist = artist == null ? "" : artist;
+            this.album = album == null ? "" : album;
+            this.packageName = packageName == null ? "" : packageName;
+            this.playing = playing;
+            this.updatedAt = updatedAt;
+        }
+    }
+
+    private static BroadcastTrack lastBroadcastTrack = null;
+
+    public static IntentFilter buildMediaBroadcastFilter() {
+        IntentFilter f = new IntentFilter();
+        f.addAction("com.android.music.metachanged");
+        f.addAction("com.android.music.playstatechanged");
+        f.addAction("com.android.music.playbackcomplete");
+        f.addAction("com.android.music.queuechanged");
+        f.addAction("com.miui.player.metachanged");
+        f.addAction("com.miui.player.playstatechanged");
+        f.addAction("com.miui.player.playbackcomplete");
+        f.addAction("com.spotify.music.metadatachanged");
+        f.addAction("com.spotify.music.playbackstatechanged");
+        f.addAction("com.htc.music.metachanged");
+        f.addAction("com.htc.music.playstatechanged");
+        f.addAction("com.sec.android.app.music.metachanged");
+        f.addAction("com.sec.android.app.music.playstatechanged");
+        f.addAction("com.amazon.mp3.metachanged");
+        f.addAction("com.amazon.mp3.playstatechanged");
+        f.addAction("com.maxmpz.audioplayer.TRACK_CHANGED");
+        f.addAction("com.maxmpz.audioplayer.STATUS_CHANGED");
+        f.addAction("fm.last.android.metachanged");
+        f.addAction("com.jrtstudio.AnotherMusicPlayer.metachanged");
+        f.addAction("com.jrtstudio.AnotherMusicPlayer.playstatechanged");
+        return f;
+    }
+
+    public static void updateFromMediaBroadcast(Intent intent) {
+        if (intent == null) return;
+        String action = intent.getAction();
+        if (action == null) return;
+        Bundle extras = intent.getExtras();
+        synchronized (LOCK) {
+            String prevTitle = lastBroadcastTrack != null ? lastBroadcastTrack.title : "";
+            String prevArtist = lastBroadcastTrack != null ? lastBroadcastTrack.artist : "";
+            String prevAlbum = lastBroadcastTrack != null ? lastBroadcastTrack.album : "";
+            String prevPkg = lastBroadcastTrack != null ? lastBroadcastTrack.packageName : "";
+            boolean prevPlaying = lastBroadcastTrack != null && lastBroadcastTrack.playing;
+
+            String title = firstNonEmpty(extras, "track", "title", "track_name", "song");
+            String artist = firstNonEmpty(extras, "artist", "artist_name", "author");
+            String album = firstNonEmpty(extras, "album", "album_name");
+            String pkg = intent.getPackage();
+            if (pkg == null || pkg.length() == 0) {
+                if (action.startsWith("com.spotify")) pkg = "com.spotify.music";
+                else if (action.startsWith("com.miui.player")) pkg = "com.miui.player";
+                else if (action.startsWith("com.android.music")) pkg = "com.android.music";
+                else pkg = prevPkg;
+            }
+            boolean playing = prevPlaying;
+            if (action.endsWith("playbackcomplete")) {
+                playing = false;
+            } else if (extras != null) {
+                if (extras.containsKey("playing")) playing = extras.getBoolean("playing", playing);
+                else if (extras.containsKey("isplaying")) playing = extras.getBoolean("isplaying", playing);
+                else if (extras.containsKey("paused")) playing = !extras.getBoolean("paused", !playing);
+                else if (action.contains("metachanged") || action.contains("metadatachanged") || action.contains("TRACK_CHANGED")) {
+                    playing = true;
+                }
+            }
+            if (title.length() == 0) title = prevTitle;
+            if (artist.length() == 0) artist = prevArtist;
+            if (album.length() == 0) album = prevAlbum;
+            if (title.length() > 0 || artist.length() > 0 || playing) {
+                lastBroadcastTrack = new BroadcastTrack(title, artist, album, pkg, playing, System.currentTimeMillis());
+            }
+        }
+    }
+
+    private static String firstNonEmpty(Bundle extras, String... keys) {
+        if (extras == null) return "";
+        for (String k : keys) {
+            try {
+                Object v = extras.get(k);
+                if (v != null) {
+                    String s = v.toString().trim();
+                    if (s.length() > 0) return s;
+                }
+            } catch (RuntimeException ignored) { }
+        }
+        return "";
+    }
+
+    public static BroadcastTrack getBroadcastTrack() {
+        synchronized (LOCK) {
+            return lastBroadcastTrack;
+        }
+    }
+
+    public static boolean isBroadcastPlaying() {
+        synchronized (LOCK) {
+            return lastBroadcastTrack != null && lastBroadcastTrack.playing;
+        }
+    }
+
     public static final class NotificationItem {
         public final String key;
         public final String packageName;
@@ -280,7 +394,11 @@ public final class NotificationBridgeService extends NotificationListenerService
         boolean mediaPackage = pkg.contains("music") || pkg.contains("spotify") ||
                 pkg.contains("media") || pkg.contains("youtube") || pkg.contains("vlc") ||
                 pkg.contains("audio") || pkg.contains("podcast") || pkg.contains("deezer") ||
-                pkg.contains("soundcloud") || pkg.contains("poweramp") || pkg.contains("foobar");
+                pkg.contains("soundcloud") || pkg.contains("poweramp") || pkg.contains("foobar") ||
+                pkg.contains("player") || pkg.contains("mp3") || pkg.contains("radio") ||
+                pkg.contains("fmradio") || pkg.contains("musicolet") || pkg.contains("aimp") ||
+                pkg.contains("blackplayer") || pkg.contains("pulsar") || pkg.contains("retro") ||
+                pkg.contains("audible") || pkg.contains("sound");
         String selectedPlayer = getSharedPreferences("qins_music_widget", MODE_PRIVATE)
                 .getString("player_package", "");
         boolean selectedPlayerNotification = selectedPlayer.length() > 0 && selectedPlayer.equals(packageName);
@@ -322,13 +440,47 @@ public final class NotificationBridgeService extends NotificationListenerService
         if (action != null) try { action.send(); } catch (PendingIntent.CanceledException ignored) { }
     }
 
-    /** API 19 fallback for music apps that expose transport controls via AudioManager. */
+    /** API 19 reliable media control: timestamped dispatchMediaKeyEvent + ACTION_MEDIA_BUTTON fallback. */
     public static void sendMediaKey(Context context, int keyCode) {
+        sendMediaKey(context, keyCode, null);
+    }
+
+    public static void sendMediaKey(Context context, int keyCode, String preferredPackage) {
+        if (context == null) return;
+        long now = android.os.SystemClock.uptimeMillis();
+        KeyEvent down = new KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0);
+        KeyEvent up = new KeyEvent(now, now + 10, KeyEvent.ACTION_UP, keyCode, 0);
+        boolean dispatched = false;
         try {
             AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
-            if (audio == null) return;
-            audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, keyCode));
-            audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, keyCode));
+            if (audio != null) {
+                audio.dispatchMediaKeyEvent(down);
+                audio.dispatchMediaKeyEvent(up);
+                dispatched = true;
+            }
+        } catch (RuntimeException ignored) { }
+        // On Android 4.4 KitKat, stock/legacy players often require ACTION_MEDIA_BUTTON broadcast when paused.
+        try {
+            String targetPkg = preferredPackage;
+            if (targetPkg == null || targetPkg.length() == 0) {
+                targetPkg = context.getSharedPreferences("qins_music_widget", MODE_PRIVATE)
+                        .getString("player_package", "");
+            }
+            if (targetPkg == null || targetPkg.length() == 0) {
+                BroadcastTrack bt = getBroadcastTrack();
+                if (bt != null && bt.packageName.length() > 0) targetPkg = bt.packageName;
+            }
+            if (!dispatched || (targetPkg != null && targetPkg.length() > 0)) {
+                Intent downIntent = new Intent(Intent.ACTION_MEDIA_BUTTON);
+                downIntent.putExtra(Intent.EXTRA_KEY_EVENT, down);
+                if (targetPkg != null && targetPkg.length() > 0) downIntent.setPackage(targetPkg);
+                context.sendOrderedBroadcast(downIntent, null);
+
+                Intent upIntent = new Intent(Intent.ACTION_MEDIA_BUTTON);
+                upIntent.putExtra(Intent.EXTRA_KEY_EVENT, up);
+                if (targetPkg != null && targetPkg.length() > 0) upIntent.setPackage(targetPkg);
+                context.sendOrderedBroadcast(upIntent, null);
+            }
         } catch (RuntimeException ignored) { }
     }
 

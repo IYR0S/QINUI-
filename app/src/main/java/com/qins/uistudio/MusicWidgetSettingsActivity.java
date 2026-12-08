@@ -40,54 +40,68 @@ public class MusicWidgetSettingsActivity extends StudioActivity {
 
     private void buildPage() {
         final ThemeManager.Appearance a = ThemeManager.getAppearance(this);
+        final boolean modern = ThemeManager.isModernUiEnabled(this);
+        final QinsuiQuickSettingsManager.OemPalette pal =
+                QinsuiQuickSettingsManager.OemPalette.forContext(this, a.id);
+        final int bgCol = modern ? pal.bg : a.background;
+        final int textCol = modern ? pal.text : a.text;
+        final int mutedCol = modern ? pal.muted : a.muted;
         ScrollView scroll = new ScrollView(this);
         scroll.setFocusable(false);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(bgCol);
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(18), dp(18), dp(18), dp(22));
-        page.setBackgroundColor(a.background);
-        scroll.addView(page);
+        page.setPadding(dp(16), dp(16), dp(16), dp(22));
+        page.setBackgroundColor(bgCol);
+        scroll.addView(page, new ScrollView.LayoutParams(-1, -2));
         TextView heading = new TextView(this);
-        heading.setText("Music Widget · Editor");
-        heading.setTextSize(23);
-        heading.setTextColor(a.text);
+        heading.setText("עורך ווידג'ט מוזיקה");
+        heading.setTextSize(20);
+        heading.setTextColor(textCol);
         page.addView(heading);
         TextView hint = new TextView(this);
-        hint.setText("Use the physical arrow keys to move between settings, OK to select, and Back to return.");
-        hint.setTextColor(a.muted);
-        hint.setTextSize(13);
+        hint.setText("הווידג'ט מזהה גם התראות מדיה וגם שידורי נגן מובנה של אנדרואיד 4.4.");
+        hint.setTextColor(mutedCol);
+        hint.setTextSize(12);
         page.addView(hint);
 
         accessSummary = new TextView(this);
-        accessSummary.setTextSize(13);
-        accessSummary.setPadding(0, dp(12), 0, dp(4));
+        accessSummary.setTextSize(12);
+        accessSummary.setPadding(0, dp(10), 0, dp(4));
         page.addView(accessSummary);
-        addButton(page, "Enable / manage music notification access", new View.OnClickListener() {
+        addButton(page, "הפעל / נהל גישה להתראות מוזיקה", new View.OnClickListener() {
             @Override public void onClick(View v) { openNotificationAccessSettings(); }
         });
 
         playerSummary = new TextView(this);
-        playerSummary.setTextColor(a.text);
-        playerSummary.setTextSize(15);
-        playerSummary.setPadding(0, dp(14), 0, dp(5));
+        playerSummary.setTextColor(textCol);
+        playerSummary.setTextSize(14);
+        playerSummary.setPadding(0, dp(12), 0, dp(5));
         page.addView(playerSummary);
-        addButton(page, "Choose default music app", new View.OnClickListener() {
+        addButton(page, "בחר נגן מוזיקה ברירת מחדל", new View.OnClickListener() {
             @Override public void onClick(View v) { showPlayerPicker(); }
         });
 
         android.content.SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
-        artwork = addCheck(page, "Show album artwork", p.getBoolean("show_artwork", true));
-        title = addCheck(page, "Show song title", p.getBoolean("show_title", true));
-        artist = addCheck(page, "Show artist / track details", p.getBoolean("show_artist", true));
-        controls = addCheck(page, "Show playback controls", p.getBoolean("show_controls", true));
+        artwork = addCheck(page, "הצג עטיפת אלבום", p.getBoolean("show_artwork", true));
+        title = addCheck(page, "הצג שם שיר", p.getBoolean("show_title", true));
+        artist = addCheck(page, "הצג שם אמן / פרטים", p.getBoolean("show_artist", true));
+        controls = addCheck(page, "הצג כפתורי שליטה (הקודם / נגן / הבא)", p.getBoolean("show_controls", true));
 
-        addButton(page, "Preview changes", new View.OnClickListener() {
+        addButton(page, "תצוגה מקדימה", new View.OnClickListener() {
             @Override public void onClick(View v) { showPreview(); }
         });
-        addButton(page, "Save Music Widget settings", new View.OnClickListener() {
+        Button saveBtn = new Button(this);
+        saveBtn.setText("✓ שמור הגדרות ווידג'ט מוזיקה");
+        saveBtn.setTag("primary");
+        saveBtn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { saveSettings(); }
         });
-        addButton(page, "Back", new View.OnClickListener() {
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
+        slp.topMargin = dp(8);
+        page.addView(saveBtn, slp);
+        addButton(page, "↩ חזרה", new View.OnClickListener() {
             @Override public void onClick(View v) { finish(); }
         });
         setContentView(scroll);
@@ -99,10 +113,12 @@ public class MusicWidgetSettingsActivity extends StudioActivity {
     private void refreshAccessSummary() {
         if (accessSummary == null) return;
         boolean enabled = NotificationBridgeService.isAccessEnabled(this);
+        QinsuiQuickSettingsManager.OemPalette pal = QinsuiQuickSettingsManager.OemPalette.forContext(
+                this, ThemeManager.getAppearance(this).id);
         accessSummary.setText(enabled
-                ? "Notification access: enabled. Music players can appear when they publish a media notification."
-                : "Notification access: OFF. Enable QINS here or the widget cannot detect the currently playing track.");
-        accessSummary.setTextColor(enabled ? ThemeManager.getAppearance(this).muted : 0xFFE06B61);
+                ? "✓ גישת התראות פעילה: זיהוי מלא של שיר, אמן, עטיפה וכפתורי נגן."
+                : "ℹ גישת התראות כבויה (הווידג'ט עדיין שולט בנגן דרך שידורי מערכת; הפעלת גישה מוסיפה עטיפות ושירים נוספים).");
+        accessSummary.setTextColor(enabled ? pal.muted : 0xFFE8A44A);
     }
 
     private void openNotificationAccessSettings() {

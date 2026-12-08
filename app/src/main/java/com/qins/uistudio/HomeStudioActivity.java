@@ -29,29 +29,40 @@ public class HomeStudioActivity extends StudioActivity {
 
     private void buildScreen() {
         final ThemeManager.Appearance a = ThemeManager.getAppearance(this);
+        final boolean modern = ThemeManager.isModernUiEnabled(this);
+        final QinsuiQuickSettingsManager.OemPalette pal =
+                QinsuiQuickSettingsManager.OemPalette.forContext(this, a.id);
+        final int bgCol = modern ? pal.bg : a.background;
+        final int cardCol = modern ? pal.card : a.surface;
+        final int borderCol = modern ? pal.border : a.border;
+        final int focusCol = modern ? pal.focus : a.focus;
+        final int textCol = modern ? pal.text : a.text;
+        final int mutedCol = modern ? pal.muted : a.muted;
         ScrollView scroll = new ScrollView(this);
         scroll.setFocusable(false);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(bgCol);
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(18), dp(22), dp(18), dp(22));
-        page.setBackgroundColor(a.background);
-        scroll.addView(page);
+        page.setPadding(dp(16), dp(18), dp(16), dp(22));
+        page.setBackgroundColor(bgCol);
+        scroll.addView(page, new ScrollView.LayoutParams(-1, -2));
 
         TextView title = new TextView(this);
         title.setText(R.string.home_studio);
-        title.setTextSize(26);
-        title.setTextColor(a.text);
+        title.setTextSize(22);
+        title.setTextColor(textCol);
         page.addView(title);
 
         TextView intro = new TextView(this);
         intro.setText(R.string.home_studio_intro);
-        intro.setTextSize(14);
-        intro.setTextColor(a.muted);
+        intro.setTextSize(13);
+        intro.setTextColor(mutedCol);
         LinearLayout.LayoutParams introParams = new LinearLayout.LayoutParams(-1, -2);
         introParams.bottomMargin = dp(12);
         page.addView(intro, introParams);
 
-        addHeading(page, R.string.home_columns_heading, a.text);
+        addHeading(page, R.string.home_columns_heading, textCol);
         LinearLayout columnRow = new LinearLayout(this);
         columnRow.setOrientation(LinearLayout.HORIZONTAL);
         page.addView(columnRow);
@@ -67,7 +78,7 @@ public class HomeStudioActivity extends StudioActivity {
             });
         }
 
-        addHeading(page, R.string.home_rows_heading, a.text);
+        addHeading(page, R.string.home_rows_heading, textCol);
         LinearLayout rowRow = new LinearLayout(this);
         rowRow.setOrientation(LinearLayout.HORIZONTAL);
         page.addView(rowRow);
@@ -83,17 +94,17 @@ public class HomeStudioActivity extends StudioActivity {
             });
         }
 
-        addHeading(page, R.string.home_preview_heading, a.text);
+        addHeading(page, R.string.home_preview_heading, textCol);
         preview = new LinearLayout(this);
         preview.setOrientation(LinearLayout.VERTICAL);
         preview.setPadding(dp(8), dp(8), dp(8), dp(8));
-        KeyboardSupport.setRaisedSurface(preview, a.surface, a.border, a.accent,
+        KeyboardSupport.setRaisedSurface(preview, cardCol, borderCol, focusCol,
                 dp(a.cardCornerDp));
         page.addView(preview, new LinearLayout.LayoutParams(-1, -2));
 
         status = new TextView(this);
         status.setTextSize(13);
-        status.setTextColor(a.muted);
+        status.setTextColor(mutedCol);
         LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(-1, -2);
         statusParams.topMargin = dp(10);
         statusParams.bottomMargin = dp(10);

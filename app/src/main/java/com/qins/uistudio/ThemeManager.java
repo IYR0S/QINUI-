@@ -142,12 +142,162 @@ public final class ThemeManager {
     public static boolean setCustomColor(Context context, String appearanceId, String role, int color) {
         boolean known = false;
         for (Appearance appearance : APPEARANCES) if (appearance.id.equals(appearanceId)) known = true;
-        if (!known || !("accent".equals(role) || "background".equals(role) ||
+        if (!known || !("accent".equals(role) || "focus".equals(role) || "background".equals(role) ||
                 "surface".equals(role) || "text".equals(role))) return false;
         String key = "custom_" + appearanceId + "_" + role;
         SharedPreferences.Editor editor = context.getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE).edit();
         if (color == 0) editor.remove(key); else editor.putInt(key, color);
         return editor.commit();
+    }
+
+    public static boolean hasCustomColor(Context context, String appearanceId, String role) {
+        if (context == null || appearanceId == null || role == null) return false;
+        return context.getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE)
+                .contains("custom_" + appearanceId + "_" + role);
+    }
+
+    public static int getCustomColor(Context context, String appearanceId, String role, int fallback) {
+        if (context == null || appearanceId == null || role == null) return fallback;
+        return context.getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE)
+                .getInt("custom_" + appearanceId + "_" + role, fallback);
+    }
+
+    public static boolean clearCustomColors(Context context, String appearanceId) {
+        if (context == null || appearanceId == null) return false;
+        SharedPreferences.Editor e = context.getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE).edit();
+        e.remove("custom_" + appearanceId + "_accent");
+        e.remove("custom_" + appearanceId + "_focus");
+        e.remove("custom_" + appearanceId + "_background");
+        e.remove("custom_" + appearanceId + "_surface");
+        e.remove("custom_" + appearanceId + "_text");
+        e.remove("active_custom_preset_id");
+        return e.commit();
+    }
+
+    public static boolean isColorLight(int color) {
+        int r = (color >> 16) & 0xFF;
+        int g = (color >> 8) & 0xFF;
+        int b = color & 0xFF;
+        return (r * 299 + g * 587 + b * 114) / 1000 > 155;
+    }
+
+    /** Saved custom theme profile (colors including cursor/focus ring, tied to an OEM base). */
+    public static final class CustomThemePreset {
+        public final String id;
+        public final String name;
+        public final String baseAppearanceId;
+        public final int focus;
+        public final int accent;
+        public final int surface;
+        public final int background;
+        public final int text;
+
+        public CustomThemePreset(String id, String name, String baseAppearanceId,
+                                 int focus, int accent, int surface, int background, int text) {
+            this.id = id;
+            this.name = name;
+            this.baseAppearanceId = baseAppearanceId;
+            this.focus = focus;
+            this.accent = accent;
+            this.surface = surface;
+            this.background = background;
+            this.text = text;
+        }
+    }
+
+    private static final String CUSTOM_PRESETS_PREFS = "qins_custom_themes";
+    private static final String CUSTOM_PRESETS_INDEX = "preset_ids";
+
+    public static java.util.List<CustomThemePreset> getCustomThemePresets(Context context) {
+        java.util.ArrayList<CustomThemePreset> list = new java.util.ArrayList<CustomThemePreset>();
+        if (context == null) return list;
+        SharedPreferences p = context.getSharedPreferences(CUSTOM_PRESETS_PREFS, Context.MODE_PRIVATE);
+        String raw = p.getString(CUSTOM_PRESETS_INDEX, "");
+        if (raw == null || raw.length() == 0) return list;
+        String[] ids = raw.split(",");
+        for (String id : ids) {
+            if (id == null || id.length() == 0) continue;
+            String name = p.getString("p_" + id + "_name", "");
+            if (name == null || name.length() == 0) continue;
+            String base = p.getString("p_" + id + "_base", APPEARANCE_GALAXY);
+            int focus = p.getInt("p_" + id + "_focus", 0);
+            int accent = p.getInt("p_" + id + "_accent", 0);
+            int surface = p.getInt("p_" + id + "_surface", 0);
+            int background = p.getInt("p_" + id + "_background", 0);
+            int text = p.getInt("p_" + id + "_text", 0);
+            list.add(new CustomThemePreset(id, name, base, focus, accent, surface, background, text));
+        }
+        return list;
+    }
+
+    public static CustomThemePreset saveCustomThemePreset(Context context, String name, String baseAppearanceId,
+                                                          int focus, int accent, int surface,
+                                                          int background, int text) {
+        if (context == null) return null;
+        String safeName = (name == null || name.trim().length() == 0) ? "ערכה מותאמת" : name.trim();
+        String id = "ct_" + System.currentTimeMillis();
+        SharedPreferences p = context.getSharedPreferences(CUSTOM_PRESETS_PREFS, Context.MODE_PRIVATE);
+        String existing = p.getString(CUSTOM_PRESETS_INDEX, "");
+        String updated = (existing == null || existing.length() == 0) ? id : (existing + "," + id);
+        p.edit()
+                .putString(CUSTOM_PRESETS_INDEX, updated)
+                .putString("p_" + id + "_name", safeName)
+                .putString("p_" + id + "_base", baseAppearanceId)
+                .putInt("p_" + id + "_focus", focus)
+                .putInt("p_" + id + "_accent", accent)
+                .putInt("p_" + id + "_surface", surface)
+                .putInt("p_" + id + "_background", background)
+                .putInt("p_" + id + "_text", text)
+                .commit();
+        return new CustomThemePreset(id, safeName, baseAppearanceId, focus, accent, surface, background, text);
+    }
+
+    public static boolean applyCustomThemePreset(Context context, CustomThemePreset preset) {
+        if (context == null || preset == null) return false;
+        setModernUiEnabled(context, true);
+        applyAppearance(context, preset.baseAppearanceId);
+        setCustomColor(context, preset.baseAppearanceId, "focus", preset.focus);
+        setCustomColor(context, preset.baseAppearanceId, "accent", preset.accent);
+        setCustomColor(context, preset.baseAppearanceId, "surface", preset.surface);
+        setCustomColor(context, preset.baseAppearanceId, "background", preset.background);
+        setCustomColor(context, preset.baseAppearanceId, "text", preset.text);
+        return context.getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE)
+                .edit().putString("active_custom_preset_id", preset.id).commit();
+    }
+
+    public static boolean deleteCustomThemePreset(Context context, String presetId) {
+        if (context == null || presetId == null || presetId.length() == 0) return false;
+        SharedPreferences p = context.getSharedPreferences(CUSTOM_PRESETS_PREFS, Context.MODE_PRIVATE);
+        String existing = p.getString(CUSTOM_PRESETS_INDEX, "");
+        StringBuilder sb = new StringBuilder();
+        if (existing != null && existing.length() > 0) {
+            for (String id : existing.split(",")) {
+                if (id.length() > 0 && !id.equals(presetId)) {
+                    if (sb.length() > 0) sb.append(',');
+                    sb.append(id);
+                }
+            }
+        }
+        SharedPreferences.Editor e = p.edit().putString(CUSTOM_PRESETS_INDEX, sb.toString());
+        e.remove("p_" + presetId + "_name");
+        e.remove("p_" + presetId + "_base");
+        e.remove("p_" + presetId + "_focus");
+        e.remove("p_" + presetId + "_accent");
+        e.remove("p_" + presetId + "_surface");
+        e.remove("p_" + presetId + "_background");
+        e.remove("p_" + presetId + "_text");
+        boolean ok = e.commit();
+        SharedPreferences ap = context.getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE);
+        if (presetId.equals(ap.getString("active_custom_preset_id", ""))) {
+            ap.edit().remove("active_custom_preset_id").commit();
+        }
+        return ok;
+    }
+
+    public static String getActiveCustomPresetId(Context context) {
+        if (context == null) return "";
+        return context.getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE)
+                .getString("active_custom_preset_id", "");
     }
 
     private static int lightenBackground(int color) {
@@ -161,13 +311,15 @@ public final class ThemeManager {
     private static Appearance withCustomColors(Context context, Appearance a) {
         SharedPreferences prefs = context.getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE);
         int accent = prefs.getInt("custom_" + a.id + "_accent", a.accent);
+        int focus = prefs.getInt("custom_" + a.id + "_focus", a.focus);
         int background = prefs.getInt("custom_" + a.id + "_background", a.background);
         int surface = prefs.getInt("custom_" + a.id + "_surface", a.surface);
         int text = prefs.getInt("custom_" + a.id + "_text", a.text);
         int backgroundAlt = prefs.contains("custom_" + a.id + "_background")
                 ? lightenBackground(background) : a.backgroundAlt;
+        int tileActive = prefs.contains("custom_" + a.id + "_accent") ? accent : a.tileActive;
         return new Appearance(a.id, a.title, background, backgroundAlt, surface, a.surfaceAlt,
-                a.tile, a.tileActive, accent, text, a.muted, a.border, a.focus,
+                a.tile, tileActive, accent, text, a.muted, a.border, focus,
                 a.cornerDp, a.monochrome, a.useMonoType);
     }
 
@@ -199,8 +351,10 @@ public final class ThemeManager {
     }
 
     public static boolean setModernUiEnabled(Context context, boolean enabled) {
-        return context.getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE)
+        boolean saved = context.getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE)
                 .edit().putBoolean(MODERN_UI_KEY, enabled).commit();
+        QinsHomeWatchService.sync(context);
+        return saved;
     }
 
     /** Classic stock QINS launcher palette used when the modern UI update is switched off. */
