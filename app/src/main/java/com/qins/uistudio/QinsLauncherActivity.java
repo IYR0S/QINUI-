@@ -2533,13 +2533,17 @@ public class QinsLauncherActivity extends Activity {
 
         LinearLayout compact = new LinearLayout(this);
         compact.setOrientation(LinearLayout.VERTICAL);
-        compact.setPadding(dp(8), dp(10), dp(8), dp(7));
+        compact.setPadding(dp(8), dp(nothing ? 8 : 10), dp(8), dp(7));
         compact.setDescendantFocusability(android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS);
         GradientDrawable compactShape = new GradientDrawable();
         compactShape.setShape(GradientDrawable.RECTANGLE);
-        compactShape.setColor(classic ? 0xF0141416 : (galaxy ? p.card : p.scrimBg));
+        int compactFill = classic ? 0xF0141416
+                : (nothing ? 0xF8111114 : (galaxy ? p.card : (p.dark ? 0xF5141A16 : p.card)));
+        int compactStroke = classic ? 0xFF33353A
+                : (nothing ? 0xFF2B2B30 : (pixel ? (p.dark ? 0xFF2B362E : p.border) : p.border));
+        compactShape.setColor(compactFill);
         compactShape.setCornerRadius(dp(classic ? 10 : (galaxy ? 28 : (pixel ? 26 : 20))));
-        compactShape.setStroke(dp(1), classic ? 0xFF33353A : p.border);
+        compactShape.setStroke(dp(1), compactStroke);
         compact.setBackgroundDrawable(compactShape);
         compact.setContentDescription("Quick settings. Long press to edit shortcuts.");
         compact.setOnLongClickListener(new View.OnLongClickListener() {
@@ -2549,13 +2553,47 @@ public class QinsLauncherActivity extends Activity {
             }
         });
 
+        // Subtle OEM-specific compact shade header bar so each theme feels unmistakably native.
+        if (!classic) {
+            LinearLayout compactHdr = new LinearLayout(this);
+            compactHdr.setOrientation(LinearLayout.HORIZONTAL);
+            compactHdr.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            compactHdr.setGravity(Gravity.CENTER_VERTICAL);
+            compactHdr.setPadding(dp(4), 0, dp(4), dp(5));
+
+            TextView hdrTime = new TextView(this);
+            String nowStr = new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date());
+            hdrTime.setText(nothing ? ("QUICK · " + nowStr) : nowStr);
+            hdrTime.setTextColor(nothing ? p.text : p.muted);
+            hdrTime.setTextSize(nothing ? 9 : 10);
+            hdrTime.setTypeface(nothing ? Typeface.MONOSPACE : Typeface.SANS_SERIF, Typeface.BOLD);
+            compactHdr.addView(hdrTime, new LinearLayout.LayoutParams(0, -2, 1f));
+
+            if (nothing) {
+                View redDot = new View(this);
+                GradientDrawable dotBg = new GradientDrawable();
+                dotBg.setShape(GradientDrawable.OVAL);
+                dotBg.setColor(0xFFD71921);
+                redDot.setBackgroundDrawable(dotBg);
+                compactHdr.addView(redDot, new LinearLayout.LayoutParams(dp(6), dp(6)));
+            } else {
+                TextView hdrTag = new TextView(this);
+                hdrTag.setText(pixel ? "Pixel" : "One UI");
+                hdrTag.setTextColor(p.accent);
+                hdrTag.setTextSize(9);
+                hdrTag.setTypeface(Typeface.SANS_SERIF, Typeface.BOLD);
+                compactHdr.addView(hdrTag, new LinearLayout.LayoutParams(-2, -2));
+            }
+            compact.addView(compactHdr, new LinearLayout.LayoutParams(-1, -2));
+        }
+
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER);
         compactQuickTiles.clear();
         String[] keys = getQuickTileKeys();
-        int tileHeightDp = 72;
+        int tileHeightDp = 76;
         for (int i = 0; i < 4; i++) {
             final int index = i;
             final String key = keys[i];
@@ -2565,11 +2603,6 @@ public class QinsLauncherActivity extends Activity {
             if (i > 0) lp.leftMargin = dp(nothing ? 6 : 5);
             row.addView(tile, lp);
             compactQuickTiles.add(tile);
-            tile.setOnFocusChangeListener(new View.OnFocusChangeListener() {
-                @Override public void onFocusChange(View v, boolean hasFocus) {
-                    if (hasFocus) compactFocusIndex = index;
-                }
-            });
             tile.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     compactFocusIndex = index;
@@ -2615,9 +2648,9 @@ public class QinsLauncherActivity extends Activity {
         GradientDrawable handlePill = new GradientDrawable();
         handlePill.setShape(GradientDrawable.RECTANGLE);
         handlePill.setCornerRadius(dp(2));
-        handlePill.setColor(nothing ? p.accent : p.muted);
+        handlePill.setColor(nothing ? 0xFFD71921 : (pixel ? p.accent : p.muted));
         handle.setBackgroundDrawable(handlePill);
-        LinearLayout.LayoutParams handleParams = new LinearLayout.LayoutParams(dp(34), dp(3));
+        LinearLayout.LayoutParams handleParams = new LinearLayout.LayoutParams(dp(nothing ? 40 : 34), dp(3));
         handleParams.gravity = Gravity.CENTER_HORIZONTAL;
         handleParams.topMargin = dp(5);
         compact.addView(handle, handleParams);
@@ -2636,10 +2669,18 @@ public class QinsLauncherActivity extends Activity {
         updateQuickStates();
         if (!compactQuickTiles.isEmpty()) {
             compactFocusIndex = focusFirst ? 0 : Math.max(0, Math.min(compactQuickTiles.size() - 1, previousIndex));
-            compactQuickTiles.get(compactFocusIndex).requestFocus();
+            final View initialTile = compactQuickTiles.get(compactFocusIndex);
+            initialTile.requestFocus();
+            // Refresh visual immediately so the initial focused tile shows its bright focus cursor right away.
+            updateQuickStates();
             updateCompactFocusReadout();
         }
         if (shouldAnimate) animateQuickShadeOpen(compact);
+    }
+
+    private boolean isCompactQuickTileTag(Object tag) {
+        return tag instanceof String &&
+                (((String) tag).startsWith("compact-quick:") || "compact-quick-tile".equals(tag));
     }
 
     private void updateCompactFocusReadout() {
@@ -2690,7 +2731,7 @@ public class QinsLauncherActivity extends Activity {
         else if ("flashlight".equals(key)) { flashlightTile = tile; flashlightState = state; }
         tile.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override public void onFocusChange(View view, boolean focused) {
-                if (focused && "compact-quick-tile".equals(view.getTag())) {
+                if (focused && isCompactQuickTileTag(view.getTag())) {
                     int idx = compactQuickTiles.indexOf(view);
                     if (idx >= 0) compactFocusIndex = idx;
                     updateCompactFocusReadout();
@@ -2724,7 +2765,7 @@ public class QinsLauncherActivity extends Activity {
         tile.setPadding(dp(2), dp(2), dp(2), dp(2));
 
         FrameLayout iconWrap = new FrameLayout(this);
-        int iconBox = 46;
+        int iconBox = 48;
         GradientDrawable shape = new GradientDrawable();
         shape.setShape(pixel ? GradientDrawable.RECTANGLE : GradientDrawable.OVAL);
         if (pixel) shape.setCornerRadius(dp(iconBox / 2));
@@ -2735,7 +2776,7 @@ public class QinsLauncherActivity extends Activity {
         QinsGlyphView icon = new QinsGlyphView(this, glyphForQuickKey(key), p.text);
         icon.setVisualStyle(a.id);
         icon.setTag("quick-glyph");
-        int glyphSize = 21;
+        int glyphSize = 27;
         iconWrap.addView(icon, new FrameLayout.LayoutParams(
                 dp(glyphSize), dp(glyphSize), Gravity.CENTER));
         tile.addView(iconWrap, new LinearLayout.LayoutParams(dp(iconBox), dp(iconBox)));
@@ -6453,100 +6494,279 @@ public class QinsLauncherActivity extends Activity {
     }
 
     private void showNotificationPage(LinearLayout panel, ThemeManager.Appearance a) {
-        QinsuiQuickSettingsManager.OemPalette qs =
+        final boolean classic = !ThemeManager.isModernUiEnabled(this);
+        final QinsuiQuickSettingsManager.OemPalette qs =
                 QinsuiQuickSettingsManager.OemPalette.forContext(this, a.id);
-        float cardCorner = qs.mono ? 15f : 18f;
+        final boolean nothing = !classic && ThemeManager.APPEARANCE_NOTHING.equals(a.id);
+        final boolean pixel = !classic && ThemeManager.APPEARANCE_PIXEL.equals(a.id);
+        final boolean galaxy = !classic && !nothing && !pixel;
+        float cardCorner = classic ? 10f : (nothing ? 20f : (pixel ? 24f : 22f));
+
         boolean enabled = NotificationBridgeService.isAccessEnabled(this);
         if (!enabled) {
+            LinearLayout permCard = new LinearLayout(this);
+            permCard.setOrientation(LinearLayout.VERTICAL);
+            permCard.setPadding(dp(12), dp(12), dp(12), dp(12));
+            GradientDrawable permBg = new GradientDrawable();
+            permBg.setShape(GradientDrawable.RECTANGLE);
+            permBg.setColor(classic ? 0xFF1A1A1D : qs.card);
+            permBg.setCornerRadius(dp(cardCorner));
+            permBg.setStroke(dp(1), classic ? 0xFF33353A : (nothing ? 0xFF2B2B30 : qs.border));
+            permCard.setBackgroundDrawable(permBg);
+
+            TextView permTitle = new TextView(this);
+            permTitle.setText(nothing ? "NOTIFICATIONS · ACCESS" : getString(R.string.launcher_notifications_tab));
+            permTitle.setTextColor(nothing ? 0xFFD71921 : qs.accent);
+            permTitle.setTextSize(nothing ? 10 : 12);
+            permTitle.setTypeface(nothing ? Typeface.MONOSPACE : Typeface.SANS_SERIF, Typeface.BOLD);
+            permCard.addView(permTitle);
+
             TextView explanation = new TextView(this);
             explanation.setText(R.string.launcher_notification_access_explanation);
             explanation.setTextColor(qs.muted);
-            explanation.setTextSize(11);
-            explanation.setPadding(dp(8), dp(10), dp(8), dp(8));
-            panel.addView(explanation);
+            explanation.setTextSize(10);
+            explanation.setPadding(0, dp(6), 0, dp(10));
+            permCard.addView(explanation);
 
             Button access = new Button(this);
-            access.setText(R.string.launcher_enable_notification_access);
-            access.setTextColor(qs.text);
-            access.setTextSize(11);
+            access.setText(nothing
+                    ? getString(R.string.launcher_enable_notification_access).toUpperCase(Locale.US)
+                    : getString(R.string.launcher_enable_notification_access));
+            access.setTextColor(nothing ? 0xFFFFFFFF : qs.textOnActive);
+            access.setTextSize(10);
+            access.setTypeface(nothing ? Typeface.MONOSPACE : Typeface.SANS_SERIF, Typeface.BOLD);
             access.setFocusable(true);
             access.setFocusableInTouchMode(false);
-            styleSurface(access, qs.card, qs.border, qs.focus, cardCorner);
-            LinearLayout.LayoutParams accessParams = new LinearLayout.LayoutParams(-1, dp(42));
-            accessParams.leftMargin = dp(6);
-            accessParams.rightMargin = dp(6);
-            panel.addView(access, accessParams);
+            styleSurface(access, nothing ? 0xFFD71921 : qs.tileActive,
+                    nothing ? 0xFFD71921 : qs.tileActive, qs.focus, nothing ? 16f : 20f);
+            permCard.addView(access, new LinearLayout.LayoutParams(-1, dp(38)));
             access.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) { openNotificationAccessSettings(); }
             });
+            LinearLayout.LayoutParams pcLp = new LinearLayout.LayoutParams(-1, -2);
+            pcLp.setMargins(dp(8), dp(8), dp(8), dp(8));
+            panel.addView(permCard, pcLp);
             return;
         }
 
-        // Keep active notifications immediately below the tabs. Key binding
-        // is configured from Customize Quick Settings, not in this list.
         List<NotificationBridgeService.NotificationItem> items = NotificationBridgeService.snapshot();
+
+        // OEM-specific Notifications section header
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(10), dp(6), dp(10), dp(6));
+
+        TextView headerTitle = new TextView(this);
+        headerTitle.setText(nothing
+                ? "NOTIFICATIONS"
+                : getString(R.string.launcher_notifications_tab));
+        headerTitle.setTextColor(qs.text);
+        headerTitle.setTextSize(nothing ? 11 : (galaxy ? 14 : 13));
+        headerTitle.setTypeface(nothing ? Typeface.MONOSPACE : Typeface.SANS_SERIF, Typeface.BOLD);
+        header.addView(headerTitle, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        TextView countBadge = new TextView(this);
+        countBadge.setText(String.valueOf(items.size()));
+        countBadge.setTextSize(10);
+        countBadge.setGravity(Gravity.CENTER);
+        countBadge.setPadding(dp(8), dp(2), dp(8), dp(2));
+        countBadge.setTypeface(nothing ? Typeface.MONOSPACE : Typeface.SANS_SERIF, Typeface.BOLD);
+        countBadge.setTextColor(items.isEmpty() ? qs.muted : (nothing ? 0xFFFFFFFF : qs.textOnActive));
+        GradientDrawable countBg = new GradientDrawable();
+        countBg.setShape(GradientDrawable.RECTANGLE);
+        countBg.setCornerRadius(dp(12));
+        countBg.setColor(items.isEmpty() ? qs.tileInactive : (nothing ? 0xFFD71921 : qs.tileActive));
+        countBadge.setBackgroundDrawable(countBg);
+        header.addView(countBadge, new LinearLayout.LayoutParams(-2, -2));
+        panel.addView(header, new LinearLayout.LayoutParams(-1, -2));
+
         if (items.isEmpty()) {
+            LinearLayout emptyCard = new LinearLayout(this);
+            emptyCard.setOrientation(LinearLayout.VERTICAL);
+            emptyCard.setGravity(Gravity.CENTER);
+            emptyCard.setPadding(dp(14), dp(18), dp(14), dp(18));
+            GradientDrawable emptyBg = new GradientDrawable();
+            emptyBg.setShape(GradientDrawable.RECTANGLE);
+            emptyBg.setColor(classic ? 0xFF1A1A1D : qs.card);
+            emptyBg.setCornerRadius(dp(cardCorner));
+            emptyBg.setStroke(dp(1), classic ? 0xFF33353A : (nothing ? 0xFF28292E : qs.border));
+            emptyCard.setBackgroundDrawable(emptyBg);
+
+            if (nothing) {
+                // Iconic Nothing OS 5 muted circular badge strip in empty state
+                LinearLayout strip = new LinearLayout(this);
+                strip.setOrientation(LinearLayout.HORIZONTAL);
+                strip.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+                strip.setGravity(Gravity.CENTER);
+                String[] glyphs = new String[] {"notifications", "sound", "media", "location", "settings"};
+                for (int i = 0; i < glyphs.length; i++) {
+                    FrameLayout c = new FrameLayout(this);
+                    GradientDrawable cBg = new GradientDrawable();
+                    cBg.setShape(GradientDrawable.OVAL);
+                    cBg.setColor(i < 2 ? 0x66D71921 : 0xFF232429);
+                    c.setBackgroundDrawable(cBg);
+                    QinsGlyphView g = new QinsGlyphView(this, glyphs[i], i < 2 ? 0xDDFFFFFF : 0x88DCDCE2);
+                    g.setVisualStyle("nothing");
+                    c.addView(g, new FrameLayout.LayoutParams(dp(17), dp(17), Gravity.CENTER));
+                    LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(dp(32), dp(32));
+                    if (i > 0) cp.leftMargin = dp(6);
+                    strip.addView(c, cp);
+                }
+                LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
+                sp.bottomMargin = dp(10);
+                emptyCard.addView(strip, sp);
+            } else {
+                FrameLayout bellCircle = new FrameLayout(this);
+                GradientDrawable bBg = new GradientDrawable();
+                bBg.setShape(GradientDrawable.OVAL);
+                bBg.setColor(qs.tileInactive);
+                bellCircle.setBackgroundDrawable(bBg);
+                QinsGlyphView bell = new QinsGlyphView(this, "notifications", qs.accent);
+                bell.setVisualStyle(a.id);
+                bellCircle.addView(bell, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
+                LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(dp(42), dp(42));
+                bp.bottomMargin = dp(8);
+                emptyCard.addView(bellCircle, bp);
+            }
+
             TextView empty = new TextView(this);
-            empty.setText(R.string.launcher_no_active_notifications);
+            empty.setText(nothing ? "NO ACTIVE NOTIFICATIONS" : getString(R.string.launcher_no_active_notifications));
             empty.setTextColor(qs.muted);
             empty.setGravity(Gravity.CENTER);
-            empty.setTextSize(13);
-            if (qs.mono) empty.setTypeface(Typeface.MONOSPACE);
-            panel.addView(empty, new LinearLayout.LayoutParams(-1, dp(78)));
+            empty.setTextSize(nothing ? 10 : 12);
+            if (nothing) empty.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+            emptyCard.addView(empty, new LinearLayout.LayoutParams(-1, -2));
+
+            LinearLayout.LayoutParams ecLp = new LinearLayout.LayoutParams(-1, -2);
+            ecLp.setMargins(dp(8), dp(4), dp(8), dp(8));
+            panel.addView(emptyCard, ecLp);
             return;
         }
 
-        for (final NotificationBridgeService.NotificationItem item : items) {
+        // One UI 9 groups notifications inside a sleek outer translucent/card surface.
+        LinearLayout listHost = panel;
+        if (galaxy) {
+            LinearLayout oneUiGroup = new LinearLayout(this);
+            oneUiGroup.setOrientation(LinearLayout.VERTICAL);
+            oneUiGroup.setPadding(dp(6), dp(6), dp(6), dp(6));
+            GradientDrawable gBg = new GradientDrawable();
+            gBg.setShape(GradientDrawable.RECTANGLE);
+            gBg.setColor(qs.card);
+            gBg.setCornerRadius(dp(26));
+            if (!qs.dark) gBg.setStroke(dp(1), qs.border);
+            oneUiGroup.setBackgroundDrawable(gBg);
+            LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(-1, -2);
+            glp.setMargins(dp(6), dp(2), dp(6), dp(8));
+            panel.addView(oneUiGroup, glp);
+            listHost = oneUiGroup;
+        }
+
+        for (int idx = 0; idx < items.size(); idx++) {
+            final NotificationBridgeService.NotificationItem item = items.get(idx);
             LinearLayout card = new LinearLayout(this);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setPadding(dp(10), dp(7), dp(10), dp(7));
+            card.setOrientation(LinearLayout.HORIZONTAL);
+            card.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            card.setGravity(Gravity.CENTER_VERTICAL);
+            card.setPadding(dp(10), dp(8), dp(10), dp(8));
             card.setFocusable(true);
             card.setFocusableInTouchMode(false);
             card.setClickable(true);
-            styleSurface(card, qs.card, qs.border, qs.focus, cardCorner);
+
+            int itemFill = classic ? 0xFF1A1A1D
+                    : (galaxy ? (qs.dark ? 0xFF1C2029 : 0xFFF4F7FC)
+                    : (pixel ? (qs.dark ? qs.tileInactive : qs.card) : 0xFF141416));
+            int itemBorder = classic ? 0xFF33353A
+                    : (nothing ? 0xFF28292E : (galaxy ? 0x00000000 : (qs.dark ? 0x00000000 : qs.border)));
+            styleSurface(card, itemFill, itemBorder, qs.focus, cardCorner);
+
+            // OEM circular app icon badge on the left
+            FrameLayout badge = new FrameLayout(this);
+            GradientDrawable badgeBg = new GradientDrawable();
+            badgeBg.setShape(GradientDrawable.OVAL);
+            int badgeCol = nothing
+                    ? (idx < 2 ? 0xFFD71921 : 0xFF26272C)
+                    : (pixel ? (qs.dark ? 0xFF2A3B30 : 0xFFDDF0E2) : qs.tileInactive);
+            badgeBg.setColor(badgeCol);
+            badge.setBackgroundDrawable(badgeBg);
+
+            ImageView appIcon = new ImageView(this);
+            try {
+                appIcon.setImageDrawable(getPackageManager().getApplicationIcon(item.packageName));
+            } catch (Exception ignored) {
+                appIcon.setImageResource(android.R.drawable.sym_def_app_icon);
+            }
+            appIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            badge.addView(appIcon, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
+            LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(dp(36), dp(36));
+            bLp.rightMargin = dp(9);
+            card.addView(badge, bLp);
+
+            LinearLayout bodyCol = new LinearLayout(this);
+            bodyCol.setOrientation(LinearLayout.VERTICAL);
+
+            LinearLayout metaRow = new LinearLayout(this);
+            metaRow.setOrientation(LinearLayout.HORIZONTAL);
+            metaRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            metaRow.setGravity(Gravity.CENTER_VERTICAL);
 
             TextView app = new TextView(this);
-            app.setText(notificationAppLabel(item.packageName));
-            app.setTextColor(qs.accent);
-            app.setTextSize(10);
-            if (qs.mono) app.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-            card.addView(app);
+            String appLbl = notificationAppLabel(item.packageName);
+            app.setText(nothing ? appLbl.toUpperCase(Locale.US) : appLbl);
+            app.setTextColor(nothing ? (idx < 2 ? 0xFFFF5A5F : qs.muted) : qs.accent);
+            app.setTextSize(9);
+            app.setSingleLine(true);
+            app.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            app.setTypeface(nothing ? Typeface.MONOSPACE : Typeface.SANS_SERIF, Typeface.BOLD);
+            metaRow.addView(app, new LinearLayout.LayoutParams(0, -2, 1f));
+
+            TextView when = new TextView(this);
+            when.setText(new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date(item.postedAt)));
+            when.setTextColor(qs.muted);
+            when.setTextSize(9);
+            if (nothing) when.setTypeface(Typeface.MONOSPACE);
+            metaRow.addView(when, new LinearLayout.LayoutParams(-2, -2));
+            bodyCol.addView(metaRow, new LinearLayout.LayoutParams(-1, -2));
 
             TextView title = new TextView(this);
             title.setText(item.title);
             title.setTextColor(qs.text);
-            title.setTextSize(12);
-            title.setTypeface(qs.mono ? Typeface.MONOSPACE : Typeface.DEFAULT, Typeface.BOLD);
+            title.setTextSize(nothing ? 11 : 12);
+            title.setTypeface(nothing ? Typeface.MONOSPACE : Typeface.SANS_SERIF, Typeface.BOLD);
             title.setMaxLines(2);
-            card.addView(title);
+            title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            bodyCol.addView(title);
 
             if (item.text != null && item.text.length() > 0) {
                 TextView body = new TextView(this);
                 body.setText(item.text);
                 body.setTextColor(qs.muted);
                 body.setTextSize(10);
-                body.setMaxLines(3);
-                card.addView(body);
+                body.setMaxLines(2);
+                body.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                bodyCol.addView(body);
             }
 
-            TextView when = new TextView(this);
-            when.setText(new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date(item.postedAt)));
-            when.setTextColor(qs.muted);
-            when.setTextSize(9);
-            if (qs.mono) when.setTypeface(Typeface.MONOSPACE);
-            card.addView(when);
+            card.addView(bodyCol, new LinearLayout.LayoutParams(0, -2, 1f));
 
             LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(-1, -2);
-            cardParams.topMargin = dp(6);
-            cardParams.leftMargin = dp(6);
-            cardParams.rightMargin = dp(6);
-            panel.addView(card, cardParams);
+            cardParams.topMargin = dp(galaxy ? (idx == 0 ? 0 : 5) : 6);
+            cardParams.leftMargin = dp(galaxy ? 0 : 7);
+            cardParams.rightMargin = dp(galaxy ? 0 : 7);
+            listHost.addView(card, cardParams);
             card.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
-                    try {
-                        Intent launch = getPackageManager().getLaunchIntentForPackage(item.packageName);
-                        if (launch != null) startActivity(launch);
-                    } catch (RuntimeException ignored) { }
+                    Runnable open = new Runnable() {
+                        @Override public void run() {
+                            try {
+                                Intent launch = getPackageManager().getLaunchIntentForPackage(item.packageName);
+                                if (launch != null) startActivity(launch);
+                            } catch (RuntimeException ignored) { }
+                        }
+                    };
+                    if (pixel) animatePixelTileBounce(v, open);
+                    else open.run();
                 }
             });
         }
@@ -7461,7 +7681,7 @@ public class QinsLauncherActivity extends Activity {
         boolean nothing = ThemeManager.APPEARANCE_NOTHING.equals(a.id);
 
         // Compact shortcuts match the active OEM Quick Settings palette (Light & Dark) when state/focus refreshes.
-        if ("compact-quick-tile".equals(tile.getTag())) {
+        if (isCompactQuickTileTag(tile.getTag())) {
             QinsuiQuickSettingsManager.OemPalette p =
                     QinsuiQuickSettingsManager.OemPalette.forContext(this, a.id);
             QinsGlyphView compactGlyph = findQuickGlyph(tile);
@@ -7474,25 +7694,37 @@ public class QinsLauncherActivity extends Activity {
                 if (pixel) {
                     // Android 17 / Material 3 Expressive: circular when inactive, rounded-square when active.
                     shape.setShape(GradientDrawable.RECTANGLE);
-                    shape.setCornerRadius(dp(active ? 16 : 25));
+                    shape.setCornerRadius(dp(active ? 15 : 26));
                 } else {
                     shape.setShape(GradientDrawable.OVAL);
                 }
-                int restFill = nothing && p.dark ? p.card : p.tileInactive;
-                shape.setColor(active ? p.tileActive : restFill);
+                int restFill = nothing ? 0xFF1F2024 : p.tileInactive;
+                int activeFill = nothing ? 0xFFD71921 : p.tileActive;
+                shape.setColor(active ? activeFill : restFill);
                 if (focused) {
-                    shape.setStroke(dp(2), p.focus);
+                    shape.setStroke(dp(3), p.focus);
+                } else if (nothing && !active) {
+                    shape.setStroke(dp(1), 0xFF31333A);
                 } else if (!p.dark && !active) {
                     shape.setStroke(dp(1), p.border);
                 }
                 iconSurface.setBackgroundDrawable(shape);
             }
-            tile.setBackgroundColor(0x00000000);
+            if (focused) {
+                GradientDrawable slotHalo = new GradientDrawable();
+                slotHalo.setShape(GradientDrawable.RECTANGLE);
+                slotHalo.setCornerRadius(dp(nothing ? 14 : 18));
+                slotHalo.setColor((p.focus & 0x00FFFFFF) | 0x22000000);
+                tile.setBackgroundDrawable(slotHalo);
+            } else {
+                tile.setBackgroundColor(0x00000000);
+            }
             if (compactGlyph != null) {
-                compactGlyph.setTint(active ? p.textOnActive : (nothingMutedAccent ? p.accent : p.text));
+                int activeTint = nothing ? 0xFFFFFFFF : p.textOnActive;
+                compactGlyph.setTint(active ? activeTint : (nothingMutedAccent ? p.accent : p.text));
             }
             if (compactLabel != null) {
-                compactLabel.setTextColor(focused ? p.accent : p.text);
+                compactLabel.setTextColor(focused ? p.focus : p.text);
             }
             updateCompactFocusReadout();
             return;

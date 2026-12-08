@@ -783,58 +783,85 @@ public final class QinsuiQuickSettingsManager {
 
     private void addNotificationDock(LinearLayout root) {
         final int cardBg = pal.card;
-        final int restingBorder = pal.dark ? 0 : pal.border;
+        final int restingBorder = Color.rgb(38, 38, 44);
         final int focusBorder = pal.focus;
         final LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(10), dp(sc(8)), dp(10), dp(sc(8)));
-        card.setBackground(round(cardBg, 18, restingBorder));
+        card.setBackground(round(cardBg, 20, restingBorder));
         card.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override public void onFocusChange(View v, boolean focused) {
-                v.setBackground(round(cardBg, 18, focused ? focusBorder : restingBorder));
+                v.setBackground(round(cardBg, 20, focused ? focusBorder : restingBorder));
             }
         });
+
+        List<NotificationBridgeService.NotificationItem> items = NotificationBridgeService.snapshot();
+        LinearLayout headerRow = row();
+        headerRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        headerRow.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = new TextView(context);
-        title.setText("NOTIFICATIONS");
+        title.setText(items.isEmpty() ? "NOTIFICATIONS" : ("NOTIFICATIONS · " + items.size()));
         title.setTextColor(pal.text);
         title.setTextSize(10);
         title.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        card.addView(title, new LinearLayout.LayoutParams(-1, dp(sc(16))));
+        headerRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        View statusDot = new View(context);
+        statusDot.setBackground(round(items.isEmpty() ? Color.rgb(66, 68, 74) : RED, 4, 0));
+        headerRow.addView(statusDot, new LinearLayout.LayoutParams(dp(6), dp(6)));
+        card.addView(headerRow, new LinearLayout.LayoutParams(-1, dp(sc(15))));
 
         LinearLayout icons = row();
+        icons.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         icons.setGravity(Gravity.CENTER);
-        List<NotificationBridgeService.NotificationItem> items = NotificationBridgeService.snapshot();
         int count = Math.min(5, items.size());
         int slotH = sc(38);
-        int iconDim = sc(30);
+        int badgeDim = sc(34);
+        int glyphDim = Math.max(18, Math.round(badgeDim * 0.56f));
+        String[] fallbackGlyphs = new String[] {"notifications", "sound", "media", "location", "settings"};
         for (int i = 0; i < 5; i++) {
             FrameLayout slot = new FrameLayout(context);
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(slotH), 1f);
             p.setMargins(dp(2), 0, dp(2), 0);
             icons.addView(slot, p);
-            if (i < count) {
+
+            final boolean hasItem = i < count;
+            final boolean redBadge = hasItem ? (i < 2) : (i < 2);
+            int circleBg = hasItem
+                    ? (i < 2 ? RED : Color.rgb(42, 43, 48))
+                    : (i < 2 ? Color.argb(120, 215, 25, 33) : Color.rgb(34, 35, 40));
+            FrameLayout badge = new FrameLayout(context);
+            badge.setBackground(round(circleBg, badgeDim / 2, 0));
+
+            if (hasItem) {
                 final NotificationBridgeService.NotificationItem item = items.get(i);
                 ImageView appIcon = new ImageView(context);
-                try { appIcon.setImageDrawable(context.getPackageManager().getApplicationIcon(item.packageName)); }
-                catch (Exception ignored) { appIcon.setImageResource(android.R.drawable.sym_def_app_icon); }
+                try {
+                    appIcon.setImageDrawable(context.getPackageManager().getApplicationIcon(item.packageName));
+                } catch (Exception ignored) {
+                    appIcon.setImageResource(android.R.drawable.sym_def_app_icon);
+                }
                 appIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                slot.addView(appIcon, new FrameLayout.LayoutParams(dp(iconDim), dp(iconDim), Gravity.CENTER));
-                View dot = new View(context);
-                dot.setBackground(round(RED, 5, 0));
-                FrameLayout.LayoutParams dotParams = new FrameLayout.LayoutParams(dp(6), dp(6), Gravity.RIGHT | Gravity.TOP);
-                slot.addView(dot, dotParams);
+                int appImgDim = Math.max(20, Math.round(badgeDim * 0.64f));
+                badge.addView(appIcon, new FrameLayout.LayoutParams(dp(appImgDim), dp(appImgDim), Gravity.CENTER));
                 slot.setContentDescription(item.title);
                 slot.setFocusable(true);
                 slot.setFocusableInTouchMode(false);
                 slot.setOnFocusChangeListener(new View.OnFocusChangeListener() {
                     @Override public void onFocusChange(View v, boolean focused) {
-                        v.setBackground(focused ? round(0x00000000, 14, pal.focus) : null);
+                        v.setBackground(focused ? round(0x00000000, 18, pal.focus) : null);
                     }
                 });
                 slot.setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View v) { if (listener != null) listener.onOpenNotifications(); }
                 });
+            } else {
+                QinsGlyphView ph = new QinsGlyphView(context, fallbackGlyphs[i],
+                        redBadge ? Color.argb(200, 255, 255, 255) : Color.argb(135, 220, 222, 228));
+                ph.setVisualStyle("nothing");
+                badge.addView(ph, new FrameLayout.LayoutParams(dp(glyphDim), dp(glyphDim), Gravity.CENTER));
             }
+            slot.addView(badge, new FrameLayout.LayoutParams(dp(badgeDim), dp(badgeDim), Gravity.CENTER));
         }
         LinearLayout.LayoutParams iconsP = new LinearLayout.LayoutParams(-1, dp(slotH + 2));
         iconsP.topMargin = dp(sc(4));
@@ -867,8 +894,8 @@ public final class QinsuiQuickSettingsManager {
         artBadge.setBackground(round(pal.badgeBg, 10, 0));
         QinsGlyphView note = new QinsGlyphView(context, "media", accent);
         note.setVisualStyle("pixel");
-        artBadge.addView(note, new FrameLayout.LayoutParams(dp(16), dp(16), Gravity.CENTER));
-        int badgeDim = Math.max(26, height - 16);
+        artBadge.addView(note, new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+        int badgeDim = Math.max(28, height - 14);
         LinearLayout.LayoutParams badgeP = new LinearLayout.LayoutParams(dp(badgeDim), dp(badgeDim));
         badgeP.rightMargin = dp(10);
         bar.addView(artBadge, badgeP);
@@ -884,7 +911,7 @@ public final class QinsuiQuickSettingsManager {
         TextView play = new TextView(context);
         play.setText("▶");
         play.setTextColor(accent);
-        play.setTextSize(17);
+        play.setTextSize(18);
         play.setGravity(Gravity.CENTER);
         bar.addView(play, new LinearLayout.LayoutParams(dp(28), -1));
 
@@ -950,13 +977,13 @@ public final class QinsuiQuickSettingsManager {
         pill.setOrientation(LinearLayout.HORIZONTAL);
         pill.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         pill.setGravity(Gravity.CENTER_VERTICAL);
-        pill.setPadding(dp(11), dp(6), dp(10), dp(6));
+        pill.setPadding(dp(10), dp(6), dp(9), dp(6));
         pill.setBackground(round(fillColor, 28, restBorder));
 
         QinsGlyphView glyph = new QinsGlyphView(context, glyphKey, active ? pal.textOnActive : pal.text);
         glyph.setVisualStyle("pixel");
-        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(dp(20), dp(20));
-        gp.rightMargin = dp(8);
+        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(dp(25), dp(25));
+        gp.rightMargin = dp(7);
         pill.addView(glyph, gp);
 
         LinearLayout textCol = new LinearLayout(context);
@@ -1056,7 +1083,8 @@ public final class QinsuiQuickSettingsManager {
         tile.setContentDescription(glyphOrKey);
         QinsGlyphView icon = new QinsGlyphView(context, glyphName(glyphOrKey), foreground);
         icon.setVisualStyle(visualStyle);
-        int iconDim = Math.max(16, Math.min(26, Math.round(size * 0.46f)));
+        // Generous ~58% glyph-to-circle proportion matching the uploaded Android 17 / One UI / Nothing reference.
+        int iconDim = Math.max(20, Math.min(32, Math.round(size * 0.58f)));
         FrameLayout.LayoutParams iconParams = new FrameLayout.LayoutParams(
                 dp(iconDim), dp(iconDim), Gravity.CENTER);
         tile.addView(icon, iconParams);
@@ -1303,68 +1331,39 @@ public final class QinsuiQuickSettingsManager {
             float fraction = value / 100f;
 
             if (style == STYLE_PIXEL) {
-                // Authentic Android 16 Material 3 Expressive slider:
-                // Inset bar slightly vertically so the signature tall vertical pill handle protrudes cleanly.
-                float vPad = dp(getContext(), 3.5f);
-                float barTop = inset + vPad;
-                float barBottom = h - inset - vPad;
-                float barHeight = Math.max(dp(getContext(), 24), barBottom - barTop);
-                float cy = h / 2f;
+                // Exact Android 17 (Pixel) slider from the reference image:
+                // Full dark/tonal outer pill container + thin horizontal right rail line +
+                // full-height bright mint/sage active pill with the sun icon inside its right tip.
+                float barTop = inset;
+                float barBottom = h - inset;
+                float barHeight = Math.max(dp(getContext(), 28), barBottom - barTop);
+                float cy = (barTop + barBottom) / 2f;
                 barTop = cy - barHeight / 2f;
                 barBottom = cy + barHeight / 2f;
-
-                boolean focused = isFocused();
-                float gripW = dp(getContext(), focused ? 6.2f : 4.5f);
-                float gap = dp(getContext(), 5f);
-                float minFill = Math.min(usableWidth * 0.30f, barHeight * 0.92f);
-                float maxGripCenter = right - gripW / 2f - dp(getContext(), 1);
-                float minGripCenter = left + minFill + gap + gripW / 2f;
-                float gripCenter = minGripCenter + (maxGripCenter - minGripCenter) * fraction;
-                float fillRight = Math.max(left + minFill, gripCenter - gap - gripW / 2f);
-                float trackLeft = gripCenter + gripW / 2f + gap;
                 float pillRadius = barHeight / 2f;
-                float innerCorner = dp(getContext(), 7.5f);
 
-                // Right inactive track pill (trimmer M3E inactive bar + end-stop dot)
-                if (trackLeft < right - dp(getContext(), 7)) {
-                    float trackH = Math.max(dp(getContext(), 16), barHeight * 0.48f);
-                    RectF trackRect = new RectF(trackLeft, cy - trackH / 2f, right, cy + trackH / 2f);
-                    Path trackPath = new Path();
-                    float trackOuterR = trackH / 2f;
-                    float trackInnerR = Math.min(dp(getContext(), 5.5f), trackOuterR);
-                    trackPath.addRoundRect(trackRect, new float[] {
-                            trackInnerR, trackInnerR, trackOuterR, trackOuterR,
-                            trackOuterR, trackOuterR, trackInnerR, trackInnerR
-                    }, Path.Direction.CW);
-                    canvas.drawPath(trackPath, trackPaint);
-                    if (focused) {
-                        focusPaint.setStrokeWidth(dp(getContext(), 1.4f));
-                        canvas.drawPath(trackPath, focusPaint);
-                    }
-                    float stopDotR = dp(getContext(), 2.4f);
-                    float stopDotCx = right - trackOuterR;
-                    if (stopDotCx - stopDotR > trackLeft + dp(getContext(), 2)) {
-                        canvas.drawCircle(stopDotCx, cy, stopDotR, railPaint);
-                    }
+                RectF outerRect = new RectF(left, barTop, right, barBottom);
+                canvas.drawRoundRect(outerRect, pillRadius, pillRadius, trackPaint);
+
+                float minFill = Math.min(usableWidth, barHeight);
+                float fillRight = left + minFill + (usableWidth - minFill) * fraction;
+
+                // Crisp thin centered track line running from the active pill's right edge to the right end.
+                float lineStart = Math.max(left + pillRadius, fillRight - dp(getContext(), 2));
+                float lineEnd = right - dp(getContext(), 10);
+                if (lineEnd > lineStart + dp(getContext(), 2)) {
+                    float lineH = dp(getContext(), 3.2f);
+                    RectF lineRect = new RectF(lineStart, cy - lineH / 2f, lineEnd, cy + lineH / 2f);
+                    canvas.drawRoundRect(lineRect, lineH / 2f, lineH / 2f, railPaint);
                 }
 
-                // Active M3E fill segment: full pill left + crisp 7.5dp inner right corners
+                // Active full-height rounded pill (mint/sage green in dark mode, accent pill in light mode).
                 RectF fillRect = new RectF(left, barTop, fillRight, barBottom);
-                Path fillPath = new Path();
-                fillPath.addRoundRect(fillRect, new float[] {
-                        pillRadius, pillRadius, innerCorner, innerCorner,
-                        innerCorner, innerCorner, pillRadius, pillRadius
-                }, Path.Direction.CW);
-                canvas.drawPath(fillPath, fillPaint);
-                if (focused) {
-                    // Integral focus contour hugging the exact M3E fill shape (no detached outer oval!)
-                    focusPaint.setStrokeWidth(dp(getContext(), 2.2f));
-                    canvas.drawPath(fillPath, focusPaint);
-                }
+                canvas.drawRoundRect(fillRect, pillRadius, pillRadius, fillPaint);
 
-                // Sun or speaker icon inside active fill
-                float iconR = Math.min(barHeight * 0.25f, dp(getContext(), 7.5f));
-                float iconCx = left + barHeight * 0.50f;
+                // Sun or speaker icon tucked cleanly inside the right tip of the active pill.
+                float iconR = Math.min(barHeight * 0.25f, dp(getContext(), 8.5f));
+                float iconCx = fillRight - pillRadius;
                 iconPaint.setColor(iconOnFillColor);
                 if (isBrightness) {
                     drawSunIcon(canvas, iconCx, cy, iconR, iconPaint, getContext());
@@ -1372,16 +1371,10 @@ public final class QinsuiQuickSettingsManager {
                     drawSpeakerIcon(canvas, iconCx, cy, iconR, iconPaint, getContext());
                 }
 
-                // Signature Android 16 tall vertical handle pill — widens & illuminates in focus color when focused
-                float gripH = Math.min(h - inset * 2f, barHeight + dp(getContext(), focused ? 7 : 6));
-                RectF gripRect = new RectF(gripCenter - gripW / 2f, cy - gripH / 2f,
-                        gripCenter + gripW / 2f, cy + gripH / 2f);
-                if (focused) {
-                    Paint activeGrip = new Paint(Paint.ANTI_ALIAS_FLAG);
-                    activeGrip.setColor(focusPaint.getColor());
-                    canvas.drawRoundRect(gripRect, gripW / 2f, gripW / 2f, activeGrip);
-                } else {
-                    canvas.drawRoundRect(gripRect, gripW / 2f, gripW / 2f, gripPaint);
+                // Integral focus ring directly hugging the pill perimeter (no detached outer oval).
+                if (isFocused()) {
+                    focusPaint.setStrokeWidth(dp(getContext(), 2.4f));
+                    canvas.drawRoundRect(outerRect, pillRadius, pillRadius, focusPaint);
                 }
             } else {
                 // Authentic Samsung One UI 9 slider:
