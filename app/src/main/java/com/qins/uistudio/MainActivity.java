@@ -100,6 +100,7 @@ public class MainActivity extends StudioActivity {
         addButton(page, "⚙ תפריט הגדרות ומצב לאונצ'ר יחיד", AppMenuActivity.class, false);
         addButton(page, "🏠 סטודיו מסך בית", HomeStudioActivity.class, false);
         addButton(page, "🎵 הגדרות ווידג'ט מוזיקה", MusicWidgetSettingsActivity.class, false);
+        addButton(page, "⇄ " + getString(R.string.w2q_qin_app_name), com.qins.uistudio.bt.BtTransferActivity.class, false);
         addButton(page, "↩ פתח מסך בית QINS", QinsLauncherActivity.class, false);
 
         setContentView(scroll);
