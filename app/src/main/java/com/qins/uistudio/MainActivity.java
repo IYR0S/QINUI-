@@ -1,21 +1,20 @@
 package com.qins.uistudio;
 
-import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
+import android.graphics.Typeface;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 /**
- * Minimal API-19-safe Studio entry screen.
- * Keeps diagnostics visible on-device instead of silently crashing.
+ * Minimal API-19-safe Studio entry screen, themed dynamically to the active OEM appearance.
  */
-public class MainActivity extends Activity {
+public class MainActivity extends StudioActivity {
     private static final String TAG = "QINS-Studio";
 
     @Override
@@ -24,13 +23,17 @@ public class MainActivity extends Activity {
         setTheme(R.style.AppTheme);
         super.onCreate(state);
         try {
-            Log.i(TAG, "MainActivity onCreate: building dashboard");
             showDashboard();
-            Log.i(TAG, "MainActivity onCreate: dashboard displayed");
         } catch (Throwable error) {
             Log.e(TAG, "Dashboard creation failed", error);
             showFailure(error);
         }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        try { showDashboard(); } catch (Throwable ignored) { }
     }
 
     private int dp(float value) {
@@ -39,40 +42,55 @@ public class MainActivity extends Activity {
 
     private void showDashboard() {
         final ThemeManager.Appearance a = ThemeManager.getAppearance(this);
+        final boolean modern = ThemeManager.isModernUiEnabled(this);
+        final QinsuiQuickSettingsManager.OemPalette pal =
+                QinsuiQuickSettingsManager.OemPalette.forContext(this, a.id);
+        final int bgCol = modern ? pal.bg : a.background;
+        final int textCol = modern ? pal.text : a.text;
+        final int mutedCol = modern ? pal.muted : a.muted;
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFocusable(false);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(bgCol);
+
         final LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(16), dp(18), dp(16), dp(18));
         page.setFocusable(false);
-        page.setBackgroundColor(a.background);
+        page.setBackgroundColor(bgCol);
+        scroll.addView(page, new ScrollView.LayoutParams(-1, -2));
 
         TextView title = new TextView(this);
-        title.setText("QINS UI Studio");
-        title.setTextSize(24);
-        title.setTextColor(a.text);
+        title.setText(modern && pal.mono ? "QINS UI STUDIO" : "QINS UI Studio");
+        title.setTextSize(22);
+        title.setTypeface(modern && pal.mono ? Typeface.MONOSPACE : Typeface.SANS_SERIF, Typeface.BOLD);
+        title.setTextColor(textCol);
         page.addView(title, new LinearLayout.LayoutParams(-1, -2));
 
         TextView hint = new TextView(this);
-        hint.setText("Use the physical arrow keys and OK / Enter.");
-        hint.setTextSize(14);
-        hint.setTextColor(a.muted);
+        hint.setText("ניווט מלא במקשי החצים ו-OK · לחץ חזרה ליציאה");
+        hint.setTextSize(12);
+        hint.setTextColor(mutedCol);
         LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(-1, -2);
+        hintParams.topMargin = dp(2);
         hintParams.bottomMargin = dp(14);
         page.addView(hint, hintParams);
 
-        addButton(page, "Home Studio", HomeStudioActivity.class);
-        addButton(page, "Theme Studio", ThemeStudioActivity.class);
-        addButton(page, "App Menu", AppMenuActivity.class);
+        addButton(page, "🎨 סטודיו ערכות נושא (Good Lock)", ThemeStudioActivity.class, true);
+        addButton(page, "⚙ תפריט הגדרות ולאונצ'ר ברירת מחדל", AppMenuActivity.class, false);
+        addButton(page, "🏠 סטודיו מסך בית", HomeStudioActivity.class, false);
+        addButton(page, "🎵 הגדרות ווידג'ט מוזיקה", MusicWidgetSettingsActivity.class, false);
+        addButton(page, "↩ פתח מסך בית QINS", QinsLauncherActivity.class, false);
 
-        setContentView(page);
+        setContentView(scroll);
         if (page.getChildCount() > 2) page.getChildAt(2).requestFocus();
     }
 
-    private void addButton(LinearLayout page, String label, final Class<?> target) {
+    private void addButton(LinearLayout page, String label, final Class<?> target, boolean primary) {
         Button button = new Button(this);
         button.setText(label);
-        ThemeManager.Appearance a = ThemeManager.getAppearance(this);
-        KeyboardSupport.makeFocusable(button, a.surface, a.accent, a.text, dp(a.tileCornerDp));
-        button.setAllCaps(false);
+        button.setTag(primary ? "primary" : null);
         button.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View view) {
                 try {

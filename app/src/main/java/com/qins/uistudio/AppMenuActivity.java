@@ -1,18 +1,21 @@
 package com.qins.uistudio;
 
 import android.content.Intent;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
-import android.provider.Settings;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-/** Physical-key navigable in-app menu. */
+/** Physical-key navigable in-app menu, fully themed to the active OEM palette. */
 public class AppMenuActivity extends StudioActivity {
     private TextView homeStatus;
+
     private int dp(float value) {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
     }
@@ -24,46 +27,64 @@ public class AppMenuActivity extends StudioActivity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (homeStatus != null) updateHomeStatus();
+        buildMenu();
     }
 
     private void updateHomeStatus() {
-        homeStatus.setText(isQinsDefaultHome() ?
-                "Status: QINS is the default Home app." :
-                "Status: QINS is not the default Home app.");
+        if (homeStatus == null) return;
+        boolean def = isQinsDefaultHome();
+        homeStatus.setText(def
+                ? "✓ מוגדר כלאונצ'ר ברירת מחדל — לא תידרש בחירה חוזרת. לשינוי בין הממשק החדש לרגיל השתמש במתג למעלה."
+                : "⚠ עדיין לא מוגדר כברירת מחדל — לחץ למטה ובחר QINS Home → תמיד (Always) כדי שלא ישאל כל פעם.");
     }
 
     private void buildMenu() {
         final ThemeManager.Appearance a = ThemeManager.getAppearance(this);
+        final boolean modernUi = ThemeManager.isModernUiEnabled(this);
+        final QinsuiQuickSettingsManager.OemPalette pal =
+                QinsuiQuickSettingsManager.OemPalette.forContext(this, a.id);
+        final int bgCol = modernUi ? pal.bg : a.background;
+        final int cardCol = modernUi ? pal.card : a.surface;
+        final int borderCol = modernUi ? pal.border : a.border;
+        final int textCol = modernUi ? pal.text : a.text;
+        final int mutedCol = modernUi ? pal.muted : a.muted;
+        final int accentCol = modernUi ? pal.accent : a.accent;
+
         ScrollView scroll = new ScrollView(this);
         scroll.setFocusable(false);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(bgCol);
+
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(20), dp(24), dp(20), dp(24));
-        page.setBackgroundColor(a.background);
-        scroll.addView(page);
+        page.setPadding(dp(14), dp(16), dp(14), dp(20));
+        page.setBackgroundColor(bgCol);
+        scroll.addView(page, new ScrollView.LayoutParams(-1, -2));
 
         TextView title = new TextView(this);
-        title.setText(R.string.app_menu_title);
-        title.setTextSize(26);
-        title.setTextColor(a.text);
+        title.setText(modernUi && pal.mono ? "QINS MENU" : getString(R.string.app_menu_title));
+        title.setTextSize(22);
+        title.setTypeface(modernUi && pal.mono ? Typeface.MONOSPACE : Typeface.SANS_SERIF, Typeface.BOLD);
+        title.setTextColor(textCol);
         page.addView(title);
 
         TextView hint = new TextView(this);
         hint.setText(R.string.app_menu_hint);
-        hint.setTextSize(14);
-        hint.setTextColor(a.muted);
+        hint.setTextSize(12);
+        hint.setTextColor(mutedCol);
         LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2);
-        hp.bottomMargin = dp(18);
+        hp.topMargin = dp(2);
+        hp.bottomMargin = dp(12);
         page.addView(hint, hp);
 
-        final boolean modernUi = ThemeManager.isModernUiEnabled(this);
         final boolean hideApps = getSharedPreferences("qins_launcher", MODE_PRIVATE)
                 .getBoolean("hide_home_apps", false);
 
+        // Software-update toggle card (Modern UI ON vs Stock QINS Classic OFF)
         addItem(page, modernUi
-                ? "עדכון ממשק QINS UI: מופעל (לחץ לכיבוי)"
-                : "עדכון ממשק QINS UI: כבוי · לאונצ'ר רגיל (לחץ להפעלה)",
+                ? "✓ עדכון ממשק QINS UI: מופעל (לחץ לכיבוי)"
+                : "○ עדכון ממשק QINS UI: כבוי · לאונצ'ר רגיל (לחץ להפעלה)",
+                true,
                 new View.OnClickListener() {
             @Override public void onClick(View v) {
                 ThemeManager.setModernUiEnabled(AppMenuActivity.this, !modernUi);
@@ -73,9 +94,55 @@ public class AppMenuActivity extends StudioActivity {
                 buildMenu();
             }
         });
+
+        // Default Home Launcher card (eliminates repeated launcher picker prompt)
+        LinearLayout homeCard = new LinearLayout(this);
+        homeCard.setOrientation(LinearLayout.VERTICAL);
+        homeCard.setPadding(dp(12), dp(10), dp(12), dp(10));
+        GradientDrawable hcBg = new GradientDrawable();
+        hcBg.setShape(GradientDrawable.RECTANGLE);
+        hcBg.setColor(cardCol);
+        hcBg.setCornerRadius(dp(modernUi ? (pal.mono ? 14 : 18) : 8));
+        hcBg.setStroke(dp(1), borderCol);
+        homeCard.setBackgroundDrawable(hcBg);
+
+        TextView homeHeading = new TextView(this);
+        homeHeading.setText("לאונצ'ר ברירת מחדל (בלי לבחור כל פעם)");
+        homeHeading.setTextSize(13);
+        homeHeading.setTypeface(modernUi && pal.mono ? Typeface.MONOSPACE : Typeface.SANS_SERIF, Typeface.BOLD);
+        homeHeading.setTextColor(accentCol);
+        homeCard.addView(homeHeading);
+
+        homeStatus = new TextView(this);
+        updateHomeStatus();
+        homeStatus.setTextSize(11);
+        homeStatus.setTextColor(textCol);
+        homeStatus.setPadding(0, dp(4), 0, dp(8));
+        homeCard.addView(homeStatus);
+
+        if (!isQinsDefaultHome()) {
+            Button setDefaultBtn = new Button(this);
+            setDefaultBtn.setText("הגדר את QINS כברירת מחדל (תמיד)");
+            setDefaultBtn.setTag("primary");
+            setDefaultBtn.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { chooseDefaultHome(); }
+            });
+            homeCard.addView(setDefaultBtn, new LinearLayout.LayoutParams(-1, -2));
+        }
+        LinearLayout.LayoutParams hcLp = new LinearLayout.LayoutParams(-1, -2);
+        hcLp.bottomMargin = dp(10);
+        page.addView(homeCard, hcLp);
+
+        addItem(page, "🎨 ערכת נושא מותאמת אישית (Good Lock)", false, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                startActivity(new Intent(AppMenuActivity.this, ThemeStudioActivity.class));
+            }
+        });
+
         addItem(page, hideApps
                 ? "אפליקציות במסך הבית: מוסתרות (מסך נקי)"
                 : "אפליקציות במסך הבית: מוצגות (לחץ להסתרה)",
+                false,
                 new View.OnClickListener() {
             @Override public void onClick(View v) {
                 getSharedPreferences("qins_launcher", MODE_PRIVATE).edit()
@@ -83,60 +150,31 @@ public class AppMenuActivity extends StudioActivity {
                 buildMenu();
             }
         });
-        addItem(page, R.string.menu_dashboard, new View.OnClickListener() {
+
+        addItem(page, "🎵 הגדרות ווידג'ט מוזיקה", false, new View.OnClickListener() {
             @Override public void onClick(View v) {
-                Intent intent = new Intent(AppMenuActivity.this, MainActivity.class);
-                intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                startActivity(intent);
-                finish();
+                startActivity(new Intent(AppMenuActivity.this, MusicWidgetSettingsActivity.class));
             }
         });
-        addItem(page, "Quick Panel", new View.OnClickListener() {
+
+        addItem(page, "⚡ פתח הגדרות מהירות (Quick Panel)", false, new View.OnClickListener() {
             @Override public void onClick(View v) {
                 startActivity(new Intent(AppMenuActivity.this, QinsLauncherActivity.class).putExtra("open_quick_panel", true));
                 finish();
             }
         });
-        addItem(page, "Music Widget settings", new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                startActivity(new Intent(AppMenuActivity.this, MusicWidgetSettingsActivity.class));
-            }
-        });
-        addItem(page, "Set QINS as default Home launcher", new View.OnClickListener() {
-            @Override public void onClick(View v) { chooseDefaultHome(); }
-        });
-        TextView homeHeading = new TextView(this);
-        homeHeading.setText("Default Home Launcher");
-        homeHeading.setTextSize(18);
-        homeHeading.setTextColor(a.text);
-        homeHeading.setPadding(0, dp(14), 0, dp(4));
-        page.addView(homeHeading);
-        homeStatus = new TextView(this);
-        updateHomeStatus();
-        homeStatus.setTextSize(13);
-        homeStatus.setTextColor(a.muted);
-        page.addView(homeStatus);
-        TextView homeHelp = new TextView(this);
-        homeHelp.setText("Android 4.4: if another launcher is already selected, clear its defaults in App info, then press the physical Home key and choose QINS Home → Always.");
-        homeHelp.setTextSize(12);
-        homeHelp.setTextColor(a.muted);
-        homeHelp.setPadding(0, dp(5), 0, dp(8));
-        page.addView(homeHelp);
-        addItem(page, R.string.menu_home, new View.OnClickListener() {
+
+        addItem(page, "🏠 " + getString(R.string.menu_home), false, new View.OnClickListener() {
             @Override public void onClick(View v) {
                 startActivity(new Intent(AppMenuActivity.this, HomeStudioActivity.class));
                 finish();
             }
         });
-        addItem(page, R.string.menu_themes, new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                startActivity(new Intent(AppMenuActivity.this, ThemeStudioActivity.class));
-                finish();
-            }
-        });
-        addItem(page, R.string.menu_close, new View.OnClickListener() {
+
+        addItem(page, "↩ " + getString(R.string.menu_close), false, new View.OnClickListener() {
             @Override public void onClick(View v) { finish(); }
         });
+
         setContentView(scroll);
         if (page.getChildCount() > 2) page.getChildAt(2).requestFocus();
     }
@@ -154,7 +192,7 @@ public class AppMenuActivity extends StudioActivity {
 
     private void chooseDefaultHome() {
         if (isQinsDefaultHome()) {
-            android.widget.Toast.makeText(this, "QINS is already the default Home launcher.",
+            android.widget.Toast.makeText(this, "QINS כבר מוגדר כלאונצ'ר ברירת המחדל.",
                     android.widget.Toast.LENGTH_SHORT).show();
             return;
         }
@@ -177,40 +215,29 @@ public class AppMenuActivity extends StudioActivity {
         if (current != null && current.activityInfo != null &&
                 !getPackageName().equals(current.activityInfo.packageName) &&
                 !"android".equals(current.activityInfo.packageName)) {
-            // Android 4.4 has no public Home-settings action on every firmware.
-            // Open the currently preferred launcher's App info so its Clear defaults
-            // button is one step away; then the physical Home key presents the chooser.
             try {
                 Intent details = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                         Uri.parse("package:" + current.activityInfo.packageName));
                 startActivity(details);
                 android.widget.Toast.makeText(this,
-                        "In App info, choose Clear defaults. Then press the physical Home key and select QINS Home (Always).",
+                        "לחץ 'נקה ברירות מחדל' (Clear defaults), ואז לחץ מקש בית ובחר QINS Home → תמיד.",
                         android.widget.Toast.LENGTH_LONG).show();
                 return;
             } catch (RuntimeException ignored) { }
         }
         try {
-            // Without a preferred Home app, Android itself presents its Home resolver.
             startActivity(home);
         } catch (RuntimeException error) {
             android.widget.Toast.makeText(this,
-                    "Press the physical Home key, choose QINS Home, then select Always.",
+                    "לחץ על מקש הבית, בחר QINS Home, ולחץ 'תמיד' (Always).",
                     android.widget.Toast.LENGTH_LONG).show();
         }
     }
 
-    private void addItem(LinearLayout page, String label, View.OnClickListener listener) {
-        addItemView(page, label, listener);
-    }
-
-    private void addItem(LinearLayout page, int label, View.OnClickListener listener) {
-        addItemView(page, getString(label), listener);
-    }
-
-    private void addItemView(LinearLayout page, String label, View.OnClickListener listener) {
+    private void addItem(LinearLayout page, String label, boolean primary, View.OnClickListener listener) {
         Button item = new Button(this);
         item.setText(label);
+        if (primary) item.setTag("primary");
         item.setFocusable(true);
         item.setFocusableInTouchMode(false);
         item.setOnClickListener(listener);

@@ -126,11 +126,13 @@ public final class QinsuiQuickSettingsManager {
         public final int muted;
         public final int border;
         public final boolean mono;
+        public final boolean hasCustomAccent;
 
         OemPalette(ThemeType theme, boolean dark, int bg, int scrimBg, int card,
                    int tileInactive, int tileActive, int pillInactive,
                    int sliderTrack, int sliderRail, int badgeBg, int trackDot, int fillDot,
-                   int accent, int focus, int text, int textOnActive, int muted, int border, boolean mono) {
+                   int accent, int focus, int text, int textOnActive, int muted, int border,
+                   boolean mono, boolean hasCustomAccent) {
             this.theme = theme;
             this.dark = dark;
             this.bg = bg;
@@ -151,6 +153,7 @@ public final class QinsuiQuickSettingsManager {
             this.muted = muted;
             this.border = border;
             this.mono = mono;
+            this.hasCustomAccent = hasCustomAccent;
         }
 
         public static ThemeType themeForAppearanceId(String appearanceId) {
@@ -160,8 +163,42 @@ public final class QinsuiQuickSettingsManager {
         }
 
         public static OemPalette forContext(Context context, String appearanceId) {
-            return forTheme(themeForAppearanceId(appearanceId),
+            OemPalette base = forTheme(themeForAppearanceId(appearanceId),
                     ThemeManager.isEffectiveDarkMode(context, appearanceId));
+            if (context == null || appearanceId == null || !ThemeManager.isModernUiEnabled(context)) {
+                return base;
+            }
+            boolean hasFocus = ThemeManager.hasCustomColor(context, appearanceId, "focus");
+            boolean hasAccent = ThemeManager.hasCustomColor(context, appearanceId, "accent");
+            boolean hasSurface = ThemeManager.hasCustomColor(context, appearanceId, "surface");
+            boolean hasBg = ThemeManager.hasCustomColor(context, appearanceId, "background");
+            boolean hasText = ThemeManager.hasCustomColor(context, appearanceId, "text");
+            if (!hasFocus && !hasAccent && !hasSurface && !hasBg && !hasText) return base;
+
+            int focus = hasFocus ? ThemeManager.getCustomColor(context, appearanceId, "focus", base.focus) : base.focus;
+            int accent = hasAccent ? ThemeManager.getCustomColor(context, appearanceId, "accent", base.accent) : base.accent;
+            int tileActive = hasAccent ? accent : base.tileActive;
+            int textOnActive = hasAccent
+                    ? (ThemeManager.isColorLight(tileActive) ? Color.rgb(18, 20, 24) : WHITE)
+                    : base.textOnActive;
+            int card = hasSurface ? ThemeManager.getCustomColor(context, appearanceId, "surface", base.card) : base.card;
+            int bg = hasBg ? ThemeManager.getCustomColor(context, appearanceId, "background", base.bg) : base.bg;
+            int scrimBg = hasBg ? ((bg & 0x00FFFFFF) | 0xF5000000) : base.scrimBg;
+            int text = hasText ? ThemeManager.getCustomColor(context, appearanceId, "text", base.text) : base.text;
+            int tileInactive = hasSurface ? shiftColor(card, base.dark ? 14 : -12) : base.tileInactive;
+            int border = hasSurface ? shiftColor(card, base.dark ? 28 : -24) : base.border;
+
+            return new OemPalette(base.theme, base.dark, bg, scrimBg, card,
+                    tileInactive, tileActive, hasSurface ? tileInactive : base.pillInactive,
+                    base.sliderTrack, base.sliderRail, base.badgeBg, base.trackDot, base.fillDot,
+                    accent, focus, text, textOnActive, base.muted, border, base.mono, hasAccent);
+        }
+
+        private static int shiftColor(int c, int delta) {
+            int r = Math.max(0, Math.min(255, Color.red(c) + delta));
+            int g = Math.max(0, Math.min(255, Color.green(c) + delta));
+            int b = Math.max(0, Math.min(255, Color.blue(c) + delta));
+            return Color.argb(Color.alpha(c), r, g, b);
         }
 
         public static OemPalette forAppearanceId(String appearanceId) {
@@ -178,37 +215,37 @@ public final class QinsuiQuickSettingsManager {
 
         public static OemPalette forTheme(ThemeType theme, boolean dark) {
             if (theme == ThemeType.NOTHING_OS_5) {
-                // Nothing OS 5 stays strictly OLED Dark Mode (no light/white mode).
+                // Nothing OS 3 stays strictly OLED Dark Mode (no light/white mode).
                 return new OemPalette(theme, true, NOTHING_BLACK, 0xF5000000, NOTHING_CARD,
                         NOTHING_TILE_INACTIVE, NOTHING_ACTIVE, NOTHING_CARD,
-                        Color.rgb(34, 34, 38), Color.rgb(60, 60, 66), NOTHING_CARD,
+                        Color.rgb(26, 26, 30), Color.rgb(60, 60, 66), NOTHING_CARD,
                         Color.rgb(60, 60, 66), Color.rgb(38, 38, 42),
-                        RED, RED, WHITE, Color.rgb(20, 21, 22), NOTHING_MUTED, NOTHING_BORDER, true);
+                        RED, RED, WHITE, Color.rgb(16, 17, 19), NOTHING_MUTED, NOTHING_BORDER, true, false);
             }
             if (theme == ThemeType.ONE_UI_8) {
                 if (dark) {
                     return new OemPalette(theme, true, ONE_UI_DARK_BG, 0xF5000000, ONE_UI_DARK_CARD,
                             ONE_UI_DARK_TILE_INACTIVE, ONE_UI_ACTIVE, ONE_UI_DARK_PILL_INACTIVE,
-                            ONE_UI_DARK_TRACK, Color.rgb(58, 60, 68), ONE_UI_BLUE_BADGE,
-                            0, 0, BLUE, BLUE, WHITE, WHITE, ONE_UI_MUTED, ONE_UI_BORDER, false);
+                            Color.rgb(34, 36, 42), Color.rgb(58, 60, 68), ONE_UI_BLUE_BADGE,
+                            0, 0, BLUE, BLUE, WHITE, WHITE, ONE_UI_MUTED, ONE_UI_BORDER, false, false);
                 }
                 return new OemPalette(theme, false, ONE_UI_LIGHT_BG, 0xF6EFF3F9, ONE_UI_LIGHT_CARD,
                         ONE_UI_LIGHT_TILE_INACTIVE, ONE_UI_LIGHT_ACTIVE, ONE_UI_LIGHT_PILL_INACTIVE,
                         ONE_UI_LIGHT_TRACK, ONE_UI_LIGHT_BORDER, ONE_UI_LIGHT_FOCUS,
                         0, 0, ONE_UI_LIGHT_ACTIVE, ONE_UI_LIGHT_FOCUS,
-                        ONE_UI_LIGHT_TEXT, WHITE, ONE_UI_LIGHT_MUTED, ONE_UI_LIGHT_BORDER, false);
+                        ONE_UI_LIGHT_TEXT, WHITE, ONE_UI_LIGHT_MUTED, ONE_UI_LIGHT_BORDER, false, false);
             }
             if (dark) {
                 return new OemPalette(theme, true, FOREST, 0xF20E1411, FOREST_CARD,
                         FOREST_INACTIVE, MINT, FOREST_INACTIVE,
                         FOREST_INACTIVE, FOREST_RAIL, Color.rgb(52, 34, 38),
-                        0, 0, MINT, MINT_FOCUS, FOREST_LIGHT_TEXT, FOREST, FOREST_MUTED, FOREST_BORDER, false);
+                        0, 0, MINT, MINT_FOCUS, FOREST_LIGHT_TEXT, FOREST, FOREST_MUTED, FOREST_BORDER, false, false);
             }
             return new OemPalette(theme, false, PIXEL_LIGHT_BG, 0xF5EFF4EE, PIXEL_LIGHT_CARD,
                     PIXEL_LIGHT_INACTIVE, PIXEL_LIGHT_ACTIVE, PIXEL_LIGHT_INACTIVE,
                     PIXEL_LIGHT_INACTIVE, PIXEL_LIGHT_RAIL, PIXEL_LIGHT_INACTIVE,
                     0, 0, PIXEL_LIGHT_ACTIVE, PIXEL_LIGHT_FOCUS,
-                    PIXEL_LIGHT_TEXT, WHITE, PIXEL_LIGHT_MUTED, PIXEL_LIGHT_BORDER, false);
+                    PIXEL_LIGHT_TEXT, WHITE, PIXEL_LIGHT_MUTED, PIXEL_LIGHT_BORDER, false, false);
         }
     }
 
@@ -262,7 +299,7 @@ public final class QinsuiQuickSettingsManager {
         root.setClipToPadding(false);
         visualStyle = theme == ThemeType.NOTHING_OS_5 ? "nothing" :
                 (theme == ThemeType.ANDROID_17 ? "pixel" : "galaxy");
-        pal = OemPalette.forTheme(theme, ThemeManager.isDarkMode(context));
+        pal = OemPalette.forContext(context, visualStyle);
         String[] resolvedKeys = resolveTileKeys(theme, customTileKeys);
         try {
             if (theme == ThemeType.ANDROID_17) {
@@ -980,7 +1017,12 @@ public final class QinsuiQuickSettingsManager {
         private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint gripPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint iconPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint focusPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int iconOnFillColor;
+        private final int iconOnTrackColor;
+        private final int pctOnFillColor;
+        private final int pctOnTrackColor;
         private int value;
         private Listener listener;
 
@@ -997,14 +1039,37 @@ public final class QinsuiQuickSettingsManager {
             setClickable(true);
             trackPaint.setColor(pal.sliderTrack);
             railPaint.setColor(pal.sliderRail);
-            fillPaint.setColor(pal.tileActive);
-            gripPaint.setColor(style == STYLE_PIXEL ? pal.focus : (pal.dark ? pal.badgeBg : WHITE));
-            iconPaint.setColor(pal.textOnActive);
-            focusPaint.setColor(pal.focus);
+            if (style == STYLE_ONE_UI) {
+                // Authentic One UI 9: thick rounded charcoal/slate track with crisp bright white fill in dark mode
+                // (or custom accent if customized / vivid One UI blue in light mode).
+                int oneUiFill = pal.hasCustomAccent
+                        ? pal.tileActive
+                        : (pal.dark ? Color.rgb(245, 247, 252) : pal.tileActive);
+                fillPaint.setColor(oneUiFill);
+                boolean lightFill = ThemeManager.isColorLight(oneUiFill);
+                this.iconOnFillColor = lightFill ? Color.rgb(22, 24, 30) : WHITE;
+                this.iconOnTrackColor = pal.dark ? Color.rgb(210, 214, 224) : Color.rgb(65, 76, 94);
+                this.pctOnFillColor = lightFill ? Color.argb(180, 22, 24, 30) : Color.argb(210, 255, 255, 255);
+                this.pctOnTrackColor = pal.muted;
+                gripPaint.setColor(lightFill ? Color.argb(40, 20, 24, 32) : Color.argb(75, 255, 255, 255));
+            } else {
+                // Authentic Android 16 Material 3 Expressive: expressive accent fill + tall contrasting vertical handle.
+                fillPaint.setColor(pal.tileActive);
+                this.iconOnFillColor = pal.textOnActive;
+                this.iconOnTrackColor = pal.text;
+                this.pctOnFillColor = pal.textOnActive;
+                this.pctOnTrackColor = pal.muted;
+                gripPaint.setColor(pal.dark ? pal.accent : pal.tileActive);
+            }
+            iconPaint.setColor(iconOnFillColor);
             iconPaint.setStrokeCap(Paint.Cap.ROUND);
             iconPaint.setStrokeJoin(Paint.Join.ROUND);
+            textPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+            textPaint.setTextAlign(Paint.Align.RIGHT);
+            textPaint.setTextSize(dp(context, 10));
+            focusPaint.setColor(pal.focus);
             focusPaint.setStyle(Paint.Style.STROKE);
-            focusPaint.setStrokeWidth(dp(context, 2));
+            focusPaint.setStrokeWidth(dp(context, 2.2f));
         }
 
         void setListener(Listener listener) { this.listener = listener; }
@@ -1057,51 +1122,54 @@ public final class QinsuiQuickSettingsManager {
             float w = getWidth();
             float h = getHeight();
             if (w <= 0 || h <= 0) return;
-            float inset = dp(getContext(), 2);
-            float barTop = inset;
-            float barBottom = h - inset;
-            float barHeight = Math.max(dp(getContext(), 20), barBottom - barTop);
-            float cy = (barTop + barBottom) / 2f;
+            float inset = dp(getContext(), 2.5f);
             float left = inset;
             float right = w - inset;
             float usableWidth = Math.max(1f, right - left);
             float fraction = value / 100f;
 
             if (style == STYLE_PIXEL) {
-                // Authentic Android 16/17 Material 3 Expressive slider:
-                // Full-pill left end + softened 8dp right corners next to a tall vertical handle,
-                // separated cleanly from a thinner rounded right track pill with an end-stop dot.
-                float gripW = dp(getContext(), 4);
-                float gap = dp(getContext(), 4.5f);
-                float minFill = Math.min(usableWidth * 0.36f, barHeight * 0.92f);
-                float maxGripCenter = right - gripW / 2f;
+                // Authentic Android 16 Material 3 Expressive slider:
+                // Inset bar slightly vertically so the signature tall vertical pill handle protrudes cleanly.
+                float vPad = dp(getContext(), 3.5f);
+                float barTop = inset + vPad;
+                float barBottom = h - inset - vPad;
+                float barHeight = Math.max(dp(getContext(), 24), barBottom - barTop);
+                float cy = h / 2f;
+                barTop = cy - barHeight / 2f;
+                barBottom = cy + barHeight / 2f;
+
+                float gripW = dp(getContext(), 4.5f);
+                float gap = dp(getContext(), 5f);
+                float minFill = Math.min(usableWidth * 0.30f, barHeight * 0.92f);
+                float maxGripCenter = right - gripW / 2f - dp(getContext(), 1);
                 float minGripCenter = left + minFill + gap + gripW / 2f;
                 float gripCenter = minGripCenter + (maxGripCenter - minGripCenter) * fraction;
                 float fillRight = Math.max(left + minFill, gripCenter - gap - gripW / 2f);
                 float trackLeft = gripCenter + gripW / 2f + gap;
                 float pillRadius = barHeight / 2f;
-                float innerCorner = dp(getContext(), 8);
+                float innerCorner = dp(getContext(), 7.5f);
 
-                // Right thinner rounded track pill + subtle circular end-stop dot
-                if (trackLeft < right - dp(getContext(), 6)) {
-                    float trackH = Math.max(dp(getContext(), 14), barHeight * 0.42f);
+                // Right inactive track pill (slightly trimmer Material 3 Expressive inactive bar + end-stop dot)
+                if (trackLeft < right - dp(getContext(), 7)) {
+                    float trackH = Math.max(dp(getContext(), 16), barHeight * 0.48f);
                     RectF trackRect = new RectF(trackLeft, cy - trackH / 2f, right, cy + trackH / 2f);
                     Path trackPath = new Path();
                     float trackOuterR = trackH / 2f;
-                    float trackInnerR = Math.min(dp(getContext(), 5), trackOuterR);
+                    float trackInnerR = Math.min(dp(getContext(), 5.5f), trackOuterR);
                     trackPath.addRoundRect(trackRect, new float[] {
                             trackInnerR, trackInnerR, trackOuterR, trackOuterR,
                             trackOuterR, trackOuterR, trackInnerR, trackInnerR
                     }, Path.Direction.CW);
                     canvas.drawPath(trackPath, trackPaint);
-                    float stopDotR = dp(getContext(), 2.2f);
+                    float stopDotR = dp(getContext(), 2.4f);
                     float stopDotCx = right - trackOuterR;
                     if (stopDotCx - stopDotR > trackLeft + dp(getContext(), 2)) {
                         canvas.drawCircle(stopDotCx, cy, stopDotR, railPaint);
                     }
                 }
 
-                // Active M3E fill segment: full semicircle left, softened 8dp corners right
+                // Active M3E fill segment: full pill left + crisp 7.5dp inner right corners
                 RectF fillRect = new RectF(left, barTop, fillRight, barBottom);
                 Path fillPath = new Path();
                 fillPath.addRoundRect(fillRect, new float[] {
@@ -1110,52 +1178,74 @@ public final class QinsuiQuickSettingsManager {
                 }, Path.Direction.CW);
                 canvas.drawPath(fillPath, fillPaint);
 
-                // Sun icon inside the active fill near the left/inner balance
-                float iconR = Math.min(barHeight * 0.24f, dp(getContext(), 7));
-                float iconCx = Math.max(left + barHeight * 0.48f, fillRight - dp(getContext(), 18));
-                drawSunIcon(canvas, iconCx, cy, iconR, iconPaint, getContext());
-
-                // Tall crisp vertical handle pill
-                float gripH = barHeight;
-                RectF gripRect = new RectF(gripCenter - gripW / 2f, cy - gripH / 2f,
-                        gripCenter + gripW / 2f, cy + gripH / 2f);
-                canvas.drawRoundRect(gripRect, gripW / 2f, gripW / 2f, gripPaint);
-
-                if (isFocused()) {
-                    RectF focusRect = new RectF(inset, inset, w - inset, h - inset);
-                    canvas.drawRoundRect(focusRect, pillRadius, pillRadius, focusPaint);
-                }
-            } else {
-                // One UI 8 / Samsung: thick, chunky uniform-height rounded pill with smooth fill,
-                // embedded sun/speaker icon on the left, and clean vertical grip bar.
-                float pillRadius = barHeight / 2f;
-                RectF trackRect = new RectF(left, barTop, right, barBottom);
-                canvas.drawRoundRect(trackRect, pillRadius, pillRadius, trackPaint);
-
-                float minFill = Math.min(usableWidth, barHeight);
-                float fillRight = left + minFill + (usableWidth - minFill) * fraction;
-                RectF fillRect = new RectF(left, barTop, fillRight, barBottom);
-                canvas.drawRoundRect(fillRect, pillRadius, pillRadius, fillPaint);
-
-                // Embedded icon on left side of thick pill
-                float iconCx = left + barHeight * 0.48f;
-                float iconR = Math.min(barHeight * 0.24f, dp(getContext(), 8));
+                // Sun or speaker icon inside active fill
+                float iconR = Math.min(barHeight * 0.25f, dp(getContext(), 7.5f));
+                float iconCx = left + barHeight * 0.50f;
+                iconPaint.setColor(iconOnFillColor);
                 if (isBrightness) {
                     drawSunIcon(canvas, iconCx, cy, iconR, iconPaint, getContext());
                 } else {
                     drawSpeakerIcon(canvas, iconCx, cy, iconR, iconPaint, getContext());
                 }
 
-                // Subtle narrow vertical grip bar near the active edge
-                float gripW = dp(getContext(), 3.2f);
-                float gripH = barHeight * 0.46f;
-                float gripX = Math.max(iconCx + iconR + dp(getContext(), 7),
-                        fillRight - dp(getContext(), 9));
-                if (gripX + gripW / 2f < fillRight - dp(getContext(), 2f)) {
-                    RectF gripRect = new RectF(gripX - gripW / 2f, cy - gripH / 2f,
-                            gripX + gripW / 2f, cy + gripH / 2f);
-                    canvas.drawRoundRect(gripRect, gripW / 2f, gripW / 2f, gripPaint);
+                // Signature Android 16 tall vertical handle pill extending subtly beyond bar height
+                float gripH = Math.min(h - inset * 2f, barHeight + dp(getContext(), 6));
+                RectF gripRect = new RectF(gripCenter - gripW / 2f, cy - gripH / 2f,
+                        gripCenter + gripW / 2f, cy + gripH / 2f);
+                canvas.drawRoundRect(gripRect, gripW / 2f, gripW / 2f, gripPaint);
+
+                if (isFocused()) {
+                    RectF focusRect = new RectF(inset * 0.7f, inset * 0.7f, w - inset * 0.7f, h - inset * 0.7f);
+                    canvas.drawRoundRect(focusRect, pillRadius + dp(getContext(), 2), pillRadius + dp(getContext(), 2), focusPaint);
                 }
+            } else {
+                // Authentic Samsung One UI 9 slider:
+                // Thick, borderless rounded full-capsule track + crisp smooth active capsule fill,
+                // embedded icon tucked cleanly on the left, subtle end cap highlight, and tabular % readout.
+                float barTop = inset;
+                float barBottom = h - inset;
+                float barHeight = Math.max(dp(getContext(), 26), barBottom - barTop);
+                float cy = (barTop + barBottom) / 2f;
+                float pillRadius = barHeight / 2f;
+
+                RectF trackRect = new RectF(left, barTop, right, barBottom);
+                canvas.drawRoundRect(trackRect, pillRadius, pillRadius, trackPaint);
+
+                float minFill = Math.min(usableWidth, barHeight * 0.96f);
+                float fillRight = left + minFill + (usableWidth - minFill) * fraction;
+                canvas.save();
+                Path clipPath = new Path();
+                clipPath.addRoundRect(trackRect, pillRadius, pillRadius, Path.Direction.CW);
+                canvas.clipPath(clipPath);
+                RectF fillRect = new RectF(left, barTop, fillRight, barBottom);
+                canvas.drawRoundRect(fillRect, pillRadius, pillRadius, fillPaint);
+
+                // Subtle soft rounded inner thumb sheen at active tip (clean One UI 9 polish)
+                float capR = Math.max(dp(getContext(), 4), barHeight * 0.14f);
+                float capCx = fillRight - pillRadius * 0.55f;
+                if (capCx > left + barHeight * 0.85f) {
+                    canvas.drawCircle(capCx, cy, capR, gripPaint);
+                }
+                canvas.restore();
+
+                // Embedded sun/speaker icon on the left side of the thick pill
+                float iconCx = left + barHeight * 0.48f;
+                float iconR = Math.min(barHeight * 0.24f, dp(getContext(), 8.5f));
+                iconPaint.setColor(fillRight >= iconCx + iconR * 0.5f ? iconOnFillColor : iconOnTrackColor);
+                if (isBrightness) {
+                    drawSunIcon(canvas, iconCx, cy, iconR, iconPaint, getContext());
+                } else {
+                    drawSpeakerIcon(canvas, iconCx, cy, iconR, iconPaint, getContext());
+                }
+
+                // Clean subtle percentage readout at the right end of the One UI 9 capsule
+                String pctText = value + "%";
+                float pctX = right - dp(getContext(), 12);
+                boolean pctOverFill = fillRight > pctX - dp(getContext(), 14);
+                textPaint.setColor(pctOverFill ? pctOnFillColor : pctOnTrackColor);
+                Paint.FontMetrics fm = textPaint.getFontMetrics();
+                float textY = cy - (fm.ascent + fm.descent) / 2f;
+                canvas.drawText(pctText, pctX, textY, textPaint);
 
                 if (isFocused()) {
                     canvas.drawRoundRect(trackRect, pillRadius, pillRadius, focusPaint);
@@ -1169,7 +1259,7 @@ public final class QinsuiQuickSettingsManager {
     }
 
     /**
-     * Lightweight Canvas red dot-matrix music artwork for Nothing OS 5 media card.
+     * Lightweight Canvas red dot-matrix music artwork for Nothing OS 3 media card.
      * Gently animates its red dot-matrix pulse/equalizer when music is actively playing.
      */
     private static final class NothingMusicArtView extends View {
@@ -1218,6 +1308,9 @@ public final class QinsuiQuickSettingsManager {
         private boolean isMusicPlaying() {
             try {
                 if (audioManager != null && audioManager.isMusicActive()) return true;
+            } catch (RuntimeException ignored) { }
+            try {
+                if (NotificationBridgeService.isBroadcastPlaying()) return true;
             } catch (RuntimeException ignored) { }
             try {
                 List<NotificationBridgeService.NotificationItem> items = NotificationBridgeService.snapshot();
@@ -1288,13 +1381,15 @@ public final class QinsuiQuickSettingsManager {
         }
     }
 
-    /** D-pad friendly vertical Nothing-style slider with clean solid pill fill and bottom icon. */
+    /** D-pad friendly vertical Nothing OS 3 slider with clean solid pill fill, hairline outline, top % and adaptive bottom icon. */
     private static final class DotSlider extends View {
         interface Listener { void onValueChanged(int value); }
         private final Paint track = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint hairline = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint focus = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint iconPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint pctPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final int iconOnFillColor;
         private final int iconOnTrackColor;
         private final boolean brightness;
@@ -1316,11 +1411,17 @@ public final class QinsuiQuickSettingsManager {
             setLayerType(View.LAYER_TYPE_SOFTWARE, null);
             track.setColor(pal.sliderTrack);
             fill.setColor(pal.tileActive);
+            hairline.setColor(pal.border);
+            hairline.setStyle(Paint.Style.STROKE);
+            hairline.setStrokeWidth(dp(context, 1));
             focus.setColor(pal.focus);
             focus.setStyle(Paint.Style.STROKE);
-            focus.setStrokeWidth(dp(context, 2));
+            focus.setStrokeWidth(dp(context, 2.2f));
             iconPaint.setStrokeCap(Paint.Cap.ROUND);
             iconPaint.setStrokeJoin(Paint.Join.ROUND);
+            pctPaint.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+            pctPaint.setTextAlign(Paint.Align.CENTER);
+            pctPaint.setTextSize(dp(context, 8.5f));
         }
 
         void setListener(Listener listener) { this.listener = listener; }
@@ -1382,7 +1483,7 @@ public final class QinsuiQuickSettingsManager {
             RectF all = new RectF(inset, inset, w - inset, h - inset);
             float radius = (w - inset * 2f) / 2f;
 
-            // Clean solid pill track (no dots)
+            // Clean matte dark capsule track (Nothing OS 3 aesthetic)
             canvas.drawRoundRect(all, radius, radius, track);
 
             // Clean solid active fill rising from bottom (clipped to rounded capsule)
@@ -1395,6 +1496,14 @@ public final class QinsuiQuickSettingsManager {
             canvas.drawRoundRect(all, radius, radius, fill);
             canvas.restore();
 
+            // Crisp hairline border when unfocused, signature Nothing Red / custom focus outline when focused
+            canvas.drawRoundRect(all, radius, radius, isFocused() ? focus : hairline);
+
+            // Minimalist monospace percentage readout near top of capsule
+            float pctY = inset + dp(getContext(), 16);
+            pctPaint.setColor(pctY >= fillTop + dp(getContext(), 2) ? iconOnFillColor : Color.rgb(160, 160, 166));
+            canvas.drawText(String.valueOf(value), w / 2f, pctY, pctPaint);
+
             // Icon near bottom of pill with adaptive contrast over fill vs track
             float iconCy = h - dp(getContext(), 16);
             float iconR = Math.min(w * 0.22f, dp(getContext(), 7));
@@ -1404,8 +1513,6 @@ public final class QinsuiQuickSettingsManager {
             } else {
                 drawSpeakerIcon(canvas, w / 2f, iconCy, iconR, iconPaint, getContext());
             }
-
-            if (isFocused()) canvas.drawRoundRect(all, radius, radius, focus);
         }
 
         private static int dp(Context context, float value) {

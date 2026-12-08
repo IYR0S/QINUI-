@@ -25,24 +25,32 @@ public class QuickPanelActivity extends StudioActivity {
 
     private void build() {
         final ThemeManager.Appearance a = ThemeManager.getAppearance(this);
+        final boolean modern = ThemeManager.isModernUiEnabled(this);
+        final QinsuiQuickSettingsManager.OemPalette pal =
+                QinsuiQuickSettingsManager.OemPalette.forContext(this, a.id);
+        final int bgCol = modern ? pal.bg : a.background;
+        final int textCol = modern ? pal.text : a.text;
+        final int mutedCol = modern ? pal.muted : a.muted;
         ScrollView scroll = new ScrollView(this);
         scroll.setFocusable(false);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(bgCol);
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(16), dp(18), dp(16), dp(18));
-        page.setBackgroundColor(a.background);
-        scroll.addView(page);
+        page.setBackgroundColor(bgCol);
+        scroll.addView(page, new ScrollView.LayoutParams(-1, -2));
 
         TextView title = new TextView(this);
         title.setText("Quick Panel");
-        title.setTextSize(24);
-        title.setTextColor(a.text);
+        title.setTextSize(22);
+        title.setTextColor(textCol);
         page.addView(title);
 
         TextView note = new TextView(this);
         note.setText("Shortcuts to Android settings. Protected system switches remain controlled by Android.");
-        note.setTextSize(13);
-        note.setTextColor(a.muted);
+        note.setTextSize(12);
+        note.setTextColor(mutedCol);
         LinearLayout.LayoutParams noteParams = new LinearLayout.LayoutParams(-1, -2);
         noteParams.bottomMargin = dp(12);
         page.addView(note, noteParams);
