@@ -156,12 +156,14 @@ public class QinsLauncherActivity extends Activity {
     private View quickGridFirstTile;
     private View quickGridLastTile;
     private QinsGlyphView homeBluetoothStatus, homeSoundStatus, panelBluetoothStatus, panelSoundStatus;
+    private QinsGlyphView wifiStatusIndicator;
     private TextView panelBluetoothLabel, panelSoundLabel;
     private Camera flashlightCamera;
     private boolean flashlightEnabled;
+    private int quickTilePage = 0;
     private View flashlightScreenOverlay;
     private float flashlightPreviousBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
-    private TextView usbStatusIndicator, wifiStatusIndicator, bluetoothTransferIndicator, systemStatusExtras, chargingBatteryIndicator;
+    private TextView usbStatusIndicator, bluetoothTransferIndicator, systemStatusExtras, chargingBatteryIndicator;
     private boolean usbConnected;
     private ScrollView quickPanelScrollView;
     private final List<View> compactQuickTiles = new ArrayList<View>();
@@ -421,12 +423,10 @@ public class QinsLauncherActivity extends Activity {
                 Typeface.BOLD);
         topBar.addView(wordmark, new LinearLayout.LayoutParams(0, dp(42), 1));
 
-        wifiStatusIndicator = new TextView(this);
-        wifiStatusIndicator.setText("⌁");
-        wifiStatusIndicator.setTextSize(16);
-        wifiStatusIndicator.setGravity(Gravity.CENTER);
+        wifiStatusIndicator = new QinsGlyphView(this, "wifi", a.accent);
+        wifiStatusIndicator.setVisualStyle(a.id);
         wifiStatusIndicator.setContentDescription("Wi-Fi status");
-        topBar.addView(wifiStatusIndicator, new LinearLayout.LayoutParams(dp(18), dp(22)));
+        topBar.addView(wifiStatusIndicator, new LinearLayout.LayoutParams(dp(18), dp(20)));
         signalIndicator = new SignalStrengthIndicatorView(this);
         signalIndicator.setSignal(cellularSignalLevel,
                 cellularServiceKnown && !cellularServiceAvailable, a.accent, a.muted);
@@ -447,7 +447,7 @@ public class QinsLauncherActivity extends Activity {
         homeBluetoothStatus = new QinsGlyphView(this, "bluetooth", a.muted); homeBluetoothStatus.setVisualStyle(a.id);
         topBar.addView(homeBluetoothStatus, new LinearLayout.LayoutParams(dp(18), dp(22)));
         homeSoundStatus = new QinsGlyphView(this, "sound", a.muted); homeSoundStatus.setVisualStyle(a.id);
-        LinearLayout.LayoutParams homeSoundParams = new LinearLayout.LayoutParams(dp(20), dp(22)); homeSoundParams.leftMargin = dp(3); homeSoundParams.rightMargin = dp(5);
+        LinearLayout.LayoutParams homeSoundParams = new LinearLayout.LayoutParams(dp(20), dp(22)); homeSoundParams.leftMargin = dp(3); homeSoundParams.rightMargin = dp(4);
         topBar.addView(homeSoundStatus, homeSoundParams);
         systemStatusExtras = new TextView(this);
         systemStatusExtras.setTextSize(8);
@@ -464,9 +464,29 @@ public class QinsLauncherActivity extends Activity {
         chargingBatteryIndicator.setVisibility(View.GONE);
         topBar.addView(chargingBatteryIndicator, new LinearLayout.LayoutParams(-2, dp(22)));
 
-         themeButton = new TextView(this);
+        appsNavButton = new TextView(this);
+        appsNavButton.setGravity(Gravity.CENTER);
+        appsNavButton.setTextSize(10);
+        appsNavButton.setTypeface(Typeface.SANS_SERIF, Typeface.BOLD);
+        appsNavButton.setTextColor(a.text);
+        appsNavButton.setPadding(dp(7), 0, dp(7), 0);
+        appsNavButton.setFocusable(true);
+        appsNavButton.setFocusableInTouchMode(false);
+        appsNavButton.setVisibility(View.VISIBLE);
+        styleSurface(appsNavButton, a.surface, a.border, a.focus, a.tileCornerDp);
+        appsNavButton.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (drawerVisible || quickPanelVisible) showHome(false);
+                else { drawerSearchQuery = ""; drawerPage = 0; showDrawer(false); }
+            }
+        });
+        LinearLayout.LayoutParams appsNavParams = new LinearLayout.LayoutParams(-2, dp(30));
+        appsNavParams.rightMargin = dp(3);
+        topBar.addView(appsNavButton, appsNavParams);
+
+        themeButton = new TextView(this);
         themeButton.setText("◉");
-        themeButton.setTextSize(18);
+        themeButton.setTextSize(16);
         themeButton.setGravity(Gravity.CENTER);
         themeButton.setFocusable(true);
         themeButton.setFocusableInTouchMode(false);
@@ -476,28 +496,13 @@ public class QinsLauncherActivity extends Activity {
         themeButton.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { showThemePicker(); }
         });
-        LinearLayout.LayoutParams themeButtonParams = new LinearLayout.LayoutParams(dp(34), dp(36));
-        themeButtonParams.rightMargin = dp(5);
+        LinearLayout.LayoutParams themeButtonParams = new LinearLayout.LayoutParams(dp(28), dp(32));
+        themeButtonParams.rightMargin = dp(2);
         topBar.addView(themeButton, themeButtonParams);
 
-        appsNavButton = new TextView(this);
-        appsNavButton.setGravity(Gravity.CENTER);
-        appsNavButton.setTextSize(13);
-        appsNavButton.setTextColor(a.text);
-        appsNavButton.setPadding(dp(15), 0, dp(15), 0);
-        appsNavButton.setFocusable(true);
-        appsNavButton.setFocusableInTouchMode(false);
-        appsNavButton.setVisibility(View.GONE);
-        styleSurface(appsNavButton, a.surface, a.border, a.focus, a.tileCornerDp);
-        appsNavButton.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                if (drawerVisible || quickPanelVisible) showHome(false);
-                else { drawerSearchQuery = ""; drawerPage = 0; showDrawer(false); }
-            }
-        });
         wallpaperButton = new TextView(this);
         wallpaperButton.setText("▧");
-        wallpaperButton.setTextSize(19);
+        wallpaperButton.setTextSize(16);
         wallpaperButton.setGravity(Gravity.CENTER);
         wallpaperButton.setTextColor(a.text);
         wallpaperButton.setContentDescription(getString(R.string.launcher_wallpaper));
@@ -508,12 +513,12 @@ public class QinsLauncherActivity extends Activity {
         wallpaperButton.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { showWallpaperOptions(); }
         });
-        LinearLayout.LayoutParams wallpaperParams = new LinearLayout.LayoutParams(dp(36), dp(36));
-        wallpaperParams.rightMargin = dp(5);
+        LinearLayout.LayoutParams wallpaperParams = new LinearLayout.LayoutParams(dp(28), dp(32));
+        wallpaperParams.rightMargin = dp(2);
         topBar.addView(wallpaperButton, wallpaperParams);
         settingsButton = new TextView(this);
         settingsButton.setText("⚙");
-        settingsButton.setTextSize(18);
+        settingsButton.setTextSize(16);
         settingsButton.setGravity(Gravity.CENTER);
         settingsButton.setTextColor(a.text);
         settingsButton.setFocusable(true);
@@ -530,11 +535,9 @@ public class QinsLauncherActivity extends Activity {
                 startActivity(new Intent(QinsLauncherActivity.this, AppMenuActivity.class));
             }
         });
-        LinearLayout.LayoutParams settingsParams = new LinearLayout.LayoutParams(dp(34), dp(36));
-        settingsParams.rightMargin = dp(2);
+        LinearLayout.LayoutParams settingsParams = new LinearLayout.LayoutParams(dp(28), dp(32));
         topBar.addView(settingsButton, settingsParams);
-        topBar.addView(appsNavButton, new LinearLayout.LayoutParams(-2, dp(36)));
-        root.addView(topBar, new LinearLayout.LayoutParams(-1, dp(44)));
+        root.addView(topBar, new LinearLayout.LayoutParams(-1, dp(40)));
 
         pageContainer = new FrameLayout(this);
         pageContainer.setClipChildren(false);
@@ -547,7 +550,6 @@ public class QinsLauncherActivity extends Activity {
         root.addView(pageContainer, new LinearLayout.LayoutParams(-1, 0, 1));
 
         // Quick Settings is opened with the physical D-pad DOWN key.
-        // No oversized bottom handle: keep the home page clean and full-height.
         setContentView(root);
         updateNavigationButton();
     }
@@ -565,7 +567,8 @@ public class QinsLauncherActivity extends Activity {
         final float btnCorner = modern ? (p.mono ? 10f : 14f) : 8f;
 
         appsNavButton.setText(drawerVisible || quickPanelVisible
-                ? getString(R.string.launcher_home) : getString(R.string.launcher_apps));
+                ? ("⌂ " + getString(R.string.launcher_home))
+                : ("⊞ " + getString(R.string.launcher_apps)));
         appsNavButton.setTextColor(btnText);
         styleSurface(appsNavButton, btnFill, btnBorder, btnFocus, btnCorner);
 
@@ -1710,6 +1713,7 @@ public class QinsLauncherActivity extends Activity {
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
         if (root != null && root.getChildCount() > 0) {
             root.getChildAt(0).setVisibility(View.VISIBLE);
+            root.getChildAt(0).setPadding(0, 0, 0, 0);
             root.setPadding(dp(homeSidePaddingDp), dp(4), dp(homeSidePaddingDp), dp(3));
         }
         quickPanelPage = 0;
@@ -1765,8 +1769,12 @@ public class QinsLauncherActivity extends Activity {
             clockView.setPadding(0, 0, 0, 0);
             clockView.setTextSize(1);
         }
-        clockView.setTextColor(nothingMatrixClock ? ("stacked".equals(selectedClockStyle) ? a.accent : 0xFFF7F7F5) :
-                (analogClock && !compactClockInTopRow ? 0x00000000 : a.text));
+        int defaultClockColor = nothingMatrixClock ? ("stacked".equals(selectedClockStyle) ? a.accent : 0xFFF7F7F5)
+                : (analogClock && !compactClockInTopRow ? 0x00000000 : a.text);
+        int customClockColor = getSharedPreferences("qins_clock", MODE_PRIVATE)
+                .getInt("clock_text_color_" + a.id, 0);
+        clockView.setTextColor((analogClock && !compactClockInTopRow) ? 0x00000000
+                : (customClockColor != 0 ? customClockColor : defaultClockColor));
         clockView.setTextSize(compactClockInTopRow ? 13 : clockSizeForTheme(a, smallScreen == 1));
         if (analogClock && !compactClockInTopRow) clockView.setTextSize(1);
         if (compactClockInTopRow && analogClock) clockView.setText("◷ " + new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date()));
@@ -1865,6 +1873,28 @@ public class QinsLauncherActivity extends Activity {
         pageContent.addView(appRow, dockParams);
         if (hideApps) {
             appRow.setVisibility(View.GONE);
+            QinsuiQuickSettingsManager.OemPalette hp = QinsuiQuickSettingsManager.OemPalette.forContext(this, a.id);
+            LinearLayout appsDock = new LinearLayout(this);
+            appsDock.setGravity(Gravity.CENTER);
+            TextView openAppsPill = new TextView(this);
+            openAppsPill.setText("⊞  " + getString(R.string.launcher_apps));
+            openAppsPill.setTextColor(hp.text);
+            openAppsPill.setTextSize(11);
+            openAppsPill.setTypeface(hp.mono ? Typeface.MONOSPACE : Typeface.SANS_SERIF, Typeface.BOLD);
+            openAppsPill.setGravity(Gravity.CENTER);
+            openAppsPill.setPadding(dp(18), 0, dp(18), 0);
+            openAppsPill.setFocusable(true);
+            openAppsPill.setFocusableInTouchMode(false);
+            openAppsPill.setClickable(true);
+            openAppsPill.setTag("home:drawer-trigger");
+            styleSurface(openAppsPill, hp.card, hp.border, hp.focus, hp.mono ? 14f : 18f);
+            openAppsPill.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { drawerSearchQuery = ""; drawerPage = 0; showDrawer(false); }
+            });
+            appsDock.addView(openAppsPill, new LinearLayout.LayoutParams(-2, dp(32)));
+            LinearLayout.LayoutParams adLp = new LinearLayout.LayoutParams(-1, dp(38));
+            adLp.bottomMargin = dp(4);
+            pageContent.addView(appsDock, adLp);
         } else {
             populateHomeApps(a);
         }
@@ -2258,26 +2288,59 @@ public class QinsLauncherActivity extends Activity {
             final String[] glyphs = new String[] {"‹", isPlaying ? "Ⅱ" : "▶", "›"};
 
             for (int i = 0; i < 3; i++) {
-                final int btnIdx = i;
                 final int mediaKey = keys[i];
                 final int actIdx = actionIndices[i];
                 final boolean isPrimary = (i == 1);
                 TextView button = new TextView(this);
                 button.setTag("home:widget-btn:" + i);
                 button.setText(glyphs[i]);
-                button.setTextColor(isPrimary ? p.textOnActive : p.text);
                 button.setGravity(Gravity.CENTER);
-                button.setTextSize(isPrimary ? 14 : 17);
+                button.setIncludeFontPadding(false);
                 button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
                 button.setFocusable(true);
                 button.setFocusableInTouchMode(false);
                 button.setClickable(true);
                 button.setLongClickable(true);
-                styleSurface(button, isPrimary ? p.tileActive : p.tileInactive,
-                        isPrimary ? p.tileActive : p.border, p.focus, nothing ? 14f : 17f);
-                LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(0, dp(32), isPrimary ? 1.35f : 1f);
-                btnLp.leftMargin = dp(3);
-                btnLp.rightMargin = dp(3);
+
+                int btnFill;
+                int btnBorder;
+                int btnTextColor;
+                float btnRadius;
+                int btnHeightDp;
+                float btnWeight;
+                if (nothing) {
+                    // Nothing OS 3: sleek compact high-contrast circles with zero crowding on 240px width
+                    btnFill = isPrimary ? p.accent : 0xFF222226;
+                    btnBorder = isPrimary ? p.accent : p.border;
+                    btnTextColor = isPrimary ? 0xFFFFFFFF : p.text;
+                    btnRadius = 15f;
+                    btnHeightDp = 28;
+                    btnWeight = isPrimary ? 1.15f : 1f;
+                    button.setTextSize(isPrimary ? 12 : 15);
+                } else if (pixel) {
+                    // Android 16 Material 3 Expressive: expressive squircle Play + tonal circular Prev/Next
+                    btnFill = isPrimary ? p.tileActive : p.tileInactive;
+                    btnBorder = 0x00000000;
+                    btnTextColor = isPrimary ? p.textOnActive : p.text;
+                    btnRadius = isPrimary ? 12f : 18f;
+                    btnHeightDp = 32;
+                    btnWeight = isPrimary ? 1.30f : 1f;
+                    button.setTextSize(isPrimary ? 13 : 16);
+                } else {
+                    // One UI 9: clean borderless One UI Play pill + transparent borderless Prev/Next chevrons
+                    btnFill = isPrimary ? p.tileActive : 0x00000000;
+                    btnBorder = 0x00000000;
+                    btnTextColor = isPrimary ? p.textOnActive : p.text;
+                    btnRadius = 18f;
+                    btnHeightDp = 32;
+                    btnWeight = isPrimary ? 1.25f : 1f;
+                    button.setTextSize(isPrimary ? 13 : 17);
+                }
+                button.setTextColor(btnTextColor);
+                styleSurface(button, btnFill, btnBorder, p.focus, btnRadius);
+                LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(0, dp(btnHeightDp), btnWeight);
+                btnLp.leftMargin = dp(nothing ? 2 : 3);
+                btnLp.rightMargin = dp(nothing ? 2 : 3);
                 controls.addView(button, btnLp);
 
                 button.setOnClickListener(new View.OnClickListener() {
@@ -2468,8 +2531,14 @@ public class QinsLauncherActivity extends Activity {
             if (i > 0) lp.leftMargin = dp(nothing ? 6 : 5);
             row.addView(tile, lp);
             compactQuickTiles.add(tile);
+            tile.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                @Override public void onFocusChange(View v, boolean hasFocus) {
+                    if (hasFocus) compactFocusIndex = index;
+                }
+            });
             tile.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
+                    compactFocusIndex = index;
                     if (pixel) {
                         animatePixelTileBounce(v, new Runnable() {
                             @Override public void run() { performQuickAction(key); }
@@ -2481,7 +2550,7 @@ public class QinsLauncherActivity extends Activity {
             });
             tile.setOnLongClickListener(new View.OnLongClickListener() {
                 @Override public boolean onLongClick(View v) {
-                    showQuickSettingsEditor(true);
+                    openQuickSetting(key);
                     return true;
                 }
             });
@@ -2662,11 +2731,12 @@ public class QinsLauncherActivity extends Activity {
 
         text.setTag("compact-label");
         state.setTag("compact-state");
-        tile.setTag("compact-quick-tile");
+        tile.setTag("compact-quick:" + key + "#" + index);
         tile.setContentDescription(quickLabel(key));
         tile.setFocusable(true);
         tile.setFocusableInTouchMode(false);
         tile.setClickable(true);
+        tile.setLongClickable(true);
         tile.setBackgroundColor(0x00000000);
         registerQuickTile(key, tile, state);
         return tile;
@@ -2715,15 +2785,40 @@ public class QinsLauncherActivity extends Activity {
                 }).setNegativeButton("Cancel", null).show();
     }
 
-    private boolean openQuickSetting(String key) {
+    private boolean openQuickSetting(String rawKey) {
+        String key = rawKey == null ? "" : rawKey;
+        int hash = key.indexOf('#');
+        if (hash >= 0) key = key.substring(0, hash);
         try {
+            if ("theme".equals(key)) { showThemeEditor(); return true; }
+            if ("media".equals(key)) {
+                startActivity(new Intent(this, MusicWidgetSettingsActivity.class));
+                return true;
+            }
+            if ("notifications".equals(key)) { openNotificationAccessSettings(); return true; }
+            if ("hotspot".equals(key)) { openHotspotSettings(); return true; }
+            if ("flashlight".equals(key)) {
+                android.widget.Toast.makeText(this, "לפנס אין מסך הגדרות נפרד במכשיר",
+                        android.widget.Toast.LENGTH_SHORT).show();
+                return true;
+            }
             Intent intent;
             if ("bluetooth".equals(key)) intent = new Intent(Settings.ACTION_BLUETOOTH_SETTINGS);
             else if ("wifi".equals(key)) intent = new Intent(Settings.ACTION_WIFI_SETTINGS);
-            else if ("sound".equals(key) || "volume".equals(key)) intent = new Intent(Settings.ACTION_SOUND_SETTINGS);
-            else if ("brightness".equals(key)) intent = new Intent(Settings.ACTION_DISPLAY_SETTINGS);
-            else if ("theme".equals(key)) { showThemePicker(); return true; }
-            else intent = new Intent(Settings.ACTION_SETTINGS);
+            else if ("sound".equals(key) || "volume".equals(key) || "dnd".equals(key)) intent = new Intent(Settings.ACTION_SOUND_SETTINGS);
+            else if ("brightness".equals(key) || "dark_mode".equals(key) || "dark-mode".equals(key) || "sleep".equals(key)) intent = new Intent(Settings.ACTION_DISPLAY_SETTINGS);
+            else if ("location".equals(key)) intent = new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS);
+            else if ("airplane".equals(key)) intent = new Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS);
+            else if ("clock".equals(key)) intent = new Intent(Settings.ACTION_DATE_SETTINGS);
+            else if ("apps".equals(key)) intent = new Intent(Settings.ACTION_APPLICATION_SETTINGS);
+            else if ("home".equals(key)) {
+                Intent h = new Intent("android.settings.HOME_SETTINGS");
+                intent = h.resolveActivity(getPackageManager()) != null ? h : new Intent(Settings.ACTION_SETTINGS);
+            } else intent = new Intent(Settings.ACTION_SETTINGS);
+
+            if (intent.resolveActivity(getPackageManager()) == null) {
+                intent = new Intent(Settings.ACTION_SETTINGS);
+            }
             startActivity(intent);
             return true;
         } catch (RuntimeException error) {
@@ -2772,7 +2867,7 @@ public class QinsLauncherActivity extends Activity {
         else if ("dnd".equals(key)) toggleDoNotDisturb();
         else if ("dark_mode".equals(key)) {
             ThemeManager.toggleDarkMode(this);
-            if (quickPanelVisible && quickPanelExpanded) showQuickPanel(true);
+            if (quickPanelVisible && quickPanelExpanded) showQuickPanel(false);
             else if (quickPanelVisible) showCompactQuickPanel(false);
             else showHome(false);
         }
@@ -3892,7 +3987,7 @@ public class QinsLauncherActivity extends Activity {
         removeCompactPanelOverlay();
         if (root != null && root.getChildCount() > 0) {
             root.getChildAt(0).setVisibility(View.VISIBLE);
-            root.setPadding(dp(homeSidePaddingDp), dp(4), dp(homeSidePaddingDp), dp(3));
+            root.setPadding(0, 0, 0, 0);
         }
         drawerVisible = true;
         quickPanelVisible = false;
@@ -3908,7 +4003,7 @@ public class QinsLauncherActivity extends Activity {
         final boolean pixel = !classic && ThemeManager.APPEARANCE_PIXEL.equals(a.id);
         final boolean oneUi = !classic && !nothing && !pixel;
 
-        int bgSurface = classic ? 0xFF000000 : p.scrimBg;
+        int bgSurface = classic ? 0xFF000000 : p.bg;
         int cardFill = classic ? 0xFF1A1A1D : p.card;
         int chipFill = classic ? 0xFF222226 : p.tileInactive;
         int borderCol = classic ? 0xFF33353A : p.border;
@@ -3921,6 +4016,13 @@ public class QinsLauncherActivity extends Activity {
         float cardCorner = classic ? 10f : (nothing ? 18f : (pixel ? 22f : 26f));
 
         updateNavigationButton();
+        // Paint the full Activity root with solid bgSurface so wallpaper edges NEVER peek around the App Drawer!
+        if (root != null) {
+            root.setBackgroundColor(bgSurface);
+            if (root.getChildCount() > 0) {
+                root.getChildAt(0).setPadding(dp(8), dp(2), dp(8), 0);
+            }
+        }
 
         ScrollView scroll = new ScrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
@@ -4634,8 +4736,39 @@ public class QinsLauncherActivity extends Activity {
                 }).setNegativeButton(android.R.string.cancel, null).show();
     }
 
+    private void showClockColorPicker(final ThemeManager.Appearance a, final Runnable onChanged) {
+        final QinsuiQuickSettingsManager.OemPalette pal =
+                QinsuiQuickSettingsManager.OemPalette.forContext(this, a.id);
+        final String[] names = new String[] {
+                "ברירת מחדל של המערכת", "לבן נקי", "כחול סמסונג", "אדום Nothing",
+                "מנטה Pixel", "זהב / ענבר", "סגול ניאון", "טורקיז", "שחור כהה"
+        };
+        final int[] vals = new int[] {
+                0, 0xFFFFFFFF, 0xFF3B82F6, 0xFFD71921,
+                0xFF4FB380, 0xFFF59E0B, 0xFF8B5CF6, 0xFF06B6D4, 0xFF14161A
+        };
+        final android.content.SharedPreferences prefs = getSharedPreferences("qins_clock", MODE_PRIVATE);
+        int cur = prefs.getInt("clock_text_color_" + a.id, 0);
+        int sel = 0;
+        for (int i = 0; i < vals.length; i++) if (vals[i] == cur) { sel = i; break; }
+        android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this)
+                .setTitle("צבע השעון")
+                .setSingleChoiceItems(names, sel, new android.content.DialogInterface.OnClickListener() {
+                    @Override public void onClick(android.content.DialogInterface d, int which) {
+                        prefs.edit().putInt("clock_text_color_" + a.id, vals[which]).commit();
+                        d.dismiss();
+                        if (onChanged != null) onChanged.run();
+                        showHome(false);
+                    }
+                }).setNegativeButton("ביטול", null).create();
+        dlg.show();
+        KeyboardSupport.styleDialogButtons(dlg, pal);
+    }
+
     private void showClockStylePicker() {
         final ThemeManager.Appearance a = appearance();
+        final QinsuiQuickSettingsManager.OemPalette pal =
+                QinsuiQuickSettingsManager.OemPalette.forContext(this, a.id);
         final String[] values = clockStyleOptions(a);
         final String[] labels = clockStyleLabels(a);
         final android.content.SharedPreferences prefs = getSharedPreferences("qins_clock", MODE_PRIVATE);
@@ -4644,134 +4777,147 @@ public class QinsLauncherActivity extends Activity {
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(10), dp(6), dp(10), dp(8));
+        content.setBackgroundColor(pal.bg);
 
-        TextView previewCaption = new TextView(this);
-        previewCaption.setText("LIVE PREVIEW");
-        previewCaption.setTextColor(a.muted);
-        previewCaption.setTextSize(9);
-        content.addView(previewCaption);
+        // Good Lock (ClockFace) live interactive preview with target circle + callout
+        final GoodLockClockPreviewView glPreview = new GoodLockClockPreviewView(this);
+        clockEditorPreviewCard = null;
+        content.addView(glPreview, new LinearLayout.LayoutParams(-1, dp(132)));
 
-        final LinearLayout previewCard = new LinearLayout(this);
-        clockEditorPreviewCard = previewCard;
-        previewCard.setOrientation(LinearLayout.VERTICAL);
-        previewCard.setGravity(Gravity.CENTER);
-        previewCard.setPadding(dp(8), dp(6), dp(8), dp(6));
-        if (clockBackgroundFilled(a)) previewCard.setBackgroundColor(clockBackgroundColor(a));
-        final FrameLayout previewClockHolder = new FrameLayout(this);
-        final TextView previewTime = new TextView(this);
-        previewTime.setGravity(Gravity.CENTER);
-        previewTime.setIncludeFontPadding(false);
-        previewTime.setTextColor(a.text);
-        previewClockHolder.addView(previewTime, new FrameLayout.LayoutParams(-1, dp(66), Gravity.CENTER));
-        previewCard.addView(previewClockHolder, new LinearLayout.LayoutParams(-1, dp(66)));
-        TextView previewDate = new TextView(this);
-        previewDate.setText(new SimpleDateFormat("EEEE  ·  d MMM", Locale.getDefault()).format(new Date()));
-        previewDate.setTextColor(a.muted);
-        previewDate.setTextSize(10);
-        previewDate.setGravity(Gravity.CENTER);
-        previewCard.addView(previewDate);
-        content.addView(previewCard, new LinearLayout.LayoutParams(-1, dp(100)));
+        TextView hint = new TextView(this);
+        hint.setText("העיגול בתצוגה מראה בדיוק מה משתנה בשעון כעת");
+        hint.setTextColor(pal.muted);
+        hint.setTextSize(10);
+        hint.setPadding(dp(2), dp(5), dp(2), dp(5));
+        content.addView(hint);
+
+        final Runnable[] render = new Runnable[1];
+        final Runnable refreshGoodLockPreview = new Runnable() {
+            @Override public void run() {
+                int customText = prefs.getInt("clock_text_color_" + a.id, 0);
+                int clkColor = customText != 0 ? customText : pal.text;
+                int align = prefs.getInt("clock_alignment", 0);
+                boolean compactTop = prefs.getBoolean("clock_compact_top", false);
+                glPreview.update(a.id, selectedStyle[0], pal.bg, clkColor, pal.accent,
+                        clockBackgroundFilled(a), clockBackgroundColor(a), align, compactTop);
+            }
+        };
+
+        // Action pills organized with Good Lock role highlighting on focus!
+        LinearLayout actionRowOne = new LinearLayout(this);
+        actionRowOne.setOrientation(LinearLayout.HORIZONTAL);
+        actionRowOne.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        LinearLayout.LayoutParams ar1 = new LinearLayout.LayoutParams(-1, dp(36));
+        ar1.bottomMargin = dp(5);
+        content.addView(actionRowOne, ar1);
+
+        LinearLayout actionRowTwo = new LinearLayout(this);
+        actionRowTwo.setOrientation(LinearLayout.HORIZONTAL);
+        actionRowTwo.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        LinearLayout.LayoutParams ar2 = new LinearLayout.LayoutParams(-1, dp(36));
+        ar2.bottomMargin = dp(7);
+        content.addView(actionRowTwo, ar2);
+
+        TextView colorBtn = quickEditorButton("2 · צבע שעון", pal, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                glPreview.setHighlightedRole(GoodLockClockPreviewView.ROLE_COLOR);
+                showClockColorPicker(a, refreshGoodLockPreview);
+            }
+        });
+        attachGoodLockRoleFocus(colorBtn, glPreview, GoodLockClockPreviewView.ROLE_COLOR);
+        actionRowOne.addView(colorBtn, new LinearLayout.LayoutParams(0, -1, 1));
+
+        TextView background = quickEditorButton("3 · רקע לשעון", pal, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                glPreview.setHighlightedRole(GoodLockClockPreviewView.ROLE_BACKGROUND);
+                showClockBackgroundPicker();
+            }
+        });
+        attachGoodLockRoleFocus(background, glPreview, GoodLockClockPreviewView.ROLE_BACKGROUND);
+        LinearLayout.LayoutParams bgP = new LinearLayout.LayoutParams(0, -1, 1);
+        bgP.leftMargin = dp(4);
+        actionRowOne.addView(background, bgP);
+
+        TextView display = quickEditorButton("4 · תצוגה", pal, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                glPreview.setHighlightedRole(GoodLockClockPreviewView.ROLE_POSITION);
+                showClockDisplayPicker();
+            }
+        });
+        attachGoodLockRoleFocus(display, glPreview, GoodLockClockPreviewView.ROLE_POSITION);
+        actionRowTwo.addView(display, new LinearLayout.LayoutParams(0, -1, 1));
+
+        TextView position = quickEditorButton("מיקום", pal, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                glPreview.setHighlightedRole(GoodLockClockPreviewView.ROLE_POSITION);
+                showClockPositionPicker();
+            }
+        });
+        attachGoodLockRoleFocus(position, glPreview, GoodLockClockPreviewView.ROLE_POSITION);
+        LinearLayout.LayoutParams posP = new LinearLayout.LayoutParams(0, -1, 1);
+        posP.leftMargin = dp(4);
+        actionRowTwo.addView(position, posP);
+
+        TextView alignment = quickEditorButton("יישור", pal, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                glPreview.setHighlightedRole(GoodLockClockPreviewView.ROLE_POSITION);
+                showClockAlignmentPicker();
+            }
+        });
+        attachGoodLockRoleFocus(alignment, glPreview, GoodLockClockPreviewView.ROLE_POSITION);
+        LinearLayout.LayoutParams alignP = new LinearLayout.LayoutParams(0, -1, 1);
+        alignP.leftMargin = dp(4);
+        actionRowTwo.addView(alignment, alignP);
+
+        TextView styleHeading = new TextView(this);
+        styleHeading.setText("1 · בחר סגנון שעון");
+        styleHeading.setTextColor(pal.accent);
+        styleHeading.setTextSize(10);
+        styleHeading.setTypeface(pal.mono ? Typeface.MONOSPACE : Typeface.SANS_SERIF, Typeface.BOLD);
+        styleHeading.setPadding(dp(2), 0, dp(2), dp(4));
+        content.addView(styleHeading);
 
         final LinearLayout grid = new LinearLayout(this);
         grid.setOrientation(LinearLayout.VERTICAL);
         content.addView(grid, new LinearLayout.LayoutParams(-1, -2));
 
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(-1, -2);
-        actionParams.topMargin = dp(7);
-        content.addView(actions, actionParams);
-
-        LinearLayout actionRowOne = new LinearLayout(this);
-        actionRowOne.setOrientation(LinearLayout.HORIZONTAL);
-        actions.addView(actionRowOne, new LinearLayout.LayoutParams(-1, dp(36)));
-        LinearLayout actionRowTwo = new LinearLayout(this);
-        actionRowTwo.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams secondRowParams = new LinearLayout.LayoutParams(-1, dp(36));
-        secondRowParams.topMargin = dp(4);
-        actions.addView(actionRowTwo, secondRowParams);
-
-        TextView background = quickEditorButton("Clock background", a, new View.OnClickListener() {
-            @Override public void onClick(View v) { showClockBackgroundPicker(); }
-        });
-        actionRowOne.addView(background, new LinearLayout.LayoutParams(0, -1, 1));
-        TextView display = quickEditorButton("Clock display", a, new View.OnClickListener() {
-            @Override public void onClick(View v) { showClockDisplayPicker(); }
-        });
-        LinearLayout.LayoutParams displayParams = new LinearLayout.LayoutParams(0, -1, 1);
-        displayParams.leftMargin = dp(4);
-        actionRowOne.addView(display, displayParams);
-        TextView position = quickEditorButton("Position", a, new View.OnClickListener() {
-            @Override public void onClick(View v) { showClockPositionPicker(); }
-        });
-        actionRowTwo.addView(position, new LinearLayout.LayoutParams(0, -1, 1));
-        TextView alignment = quickEditorButton("Alignment", a, new View.OnClickListener() {
-            @Override public void onClick(View v) { showClockAlignmentPicker(); }
-        });
-        LinearLayout.LayoutParams alignmentParams = new LinearLayout.LayoutParams(0, -1, 1);
-        alignmentParams.leftMargin = dp(4);
-        actionRowTwo.addView(alignment, alignmentParams);
-
-        final Runnable[] render = new Runnable[1];
         render[0] = new Runnable() {
             @Override public void run() {
-                String style = selectedStyle[0];
-                previewClockHolder.removeAllViews();
-                boolean nothingMatrix = ThemeManager.APPEARANCE_NOTHING.equals(a.id) &&
-                        ("dot".equals(style) || "stacked".equals(style));
-                if (nothingMatrix) {
-                    NothingDotMatrixClockView matrix = new NothingDotMatrixClockView(
-                            QinsLauncherActivity.this, "stacked".equals(style));
-                    matrix.setText("stacked".equals(style) ? "12\n45" : "12:45");
-                    matrix.setTextColor("stacked".equals(style) ? a.accent : 0xFFF7F7F5);
-                    previewClockHolder.addView(matrix,
-                            new FrameLayout.LayoutParams(-1, dp("stacked".equals(style) ? 84 : 68), Gravity.CENTER));
-                } else {
-                    previewTime.setText("stacked".equals(style) ? "12\n45" : "12:45");
-                    previewTime.setTypeface(clockTypefaceForStyle(a, style),
-                            ("bold".equals(style) || "digital".equals(style)) ? Typeface.BOLD : Typeface.NORMAL);
-                    previewTime.setTextSize("compact".equals(style) ? 25 : 33);
-                    previewClockHolder.addView(previewTime,
-                            new FrameLayout.LayoutParams(-1, dp(66), Gravity.CENTER));
-                }
-                if (clockBackgroundFilled(a)) {
-                    styleSurface(previewCard, clockBackgroundColor(a), a.border, a.focus, a.cardCornerDp);
-                } else {
-                    styleSurface(previewCard, 0x00000000, 0x00000000, a.focus, a.cardCornerDp);
-                }
+                refreshGoodLockPreview.run();
                 grid.removeAllViews();
                 LinearLayout row = null;
+                float cardCorner = pal.mono ? 14f : 18f;
                 for (int i = 0; i < values.length; i++) {
                     if (i % 2 == 0) {
                         row = new LinearLayout(QinsLauncherActivity.this);
                         row.setOrientation(LinearLayout.HORIZONTAL);
                         row.setGravity(Gravity.CENTER_VERTICAL);
-                        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, dp(58));
+                        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, dp(56));
                         if (i > 0) rp.topMargin = dp(4);
                         grid.addView(row, rp);
                     }
-                    final int index = i;
                     final String value = values[i];
                     boolean selected = value.equals(selectedStyle[0]);
                     LinearLayout option = new LinearLayout(QinsLauncherActivity.this);
                     option.setOrientation(LinearLayout.VERTICAL);
                     option.setGravity(Gravity.CENTER);
                     option.setPadding(dp(3), dp(3), dp(3), dp(3));
-                    styleSurface(option, selected ? a.tileActive : a.surface,
-                            selected ? a.accent : a.border, a.focus, a.tileCornerDp);
+                    styleSurface(option, selected ? pal.tileActive : pal.card,
+                            selected ? pal.accent : pal.border, pal.focus, cardCorner);
+                    attachGoodLockRoleFocus(option, glPreview, GoodLockClockPreviewView.ROLE_STYLE);
                     TextView sample = new TextView(QinsLauncherActivity.this);
                     sample.setText("stacked".equals(value) ? "12\n45" : "12:45");
-                    sample.setTextColor(a.text);
+                    sample.setTextColor(selected ? pal.textOnActive : pal.text);
                     sample.setGravity(Gravity.CENTER);
                     sample.setIncludeFontPadding(false);
-                    sample.setTextSize("compact".equals(value) ? 17 : 21);
+                    sample.setTextSize("compact".equals(value) ? 16 : 20);
                     sample.setTypeface(clockTypefaceForStyle(a, value),
                             ("bold".equals(value) || "digital".equals(value)) ? Typeface.BOLD : Typeface.NORMAL);
-                    option.addView(sample, new LinearLayout.LayoutParams(-1, dp(34)));
+                    option.addView(sample, new LinearLayout.LayoutParams(-1, dp(32)));
                     TextView name = new TextView(QinsLauncherActivity.this);
                     name.setText(labels[i]);
-                    name.setTextColor(selected ? a.accent : a.muted);
-                    name.setTextSize(9);
+                    name.setTextColor(selected ? pal.textOnActive : pal.muted);
+                    name.setTextSize(8.5f);
                     name.setGravity(Gravity.CENTER);
                     name.setSingleLine(true);
                     name.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -4783,6 +4929,7 @@ public class QinsLauncherActivity extends Activity {
                         @Override public void onClick(View v) {
                             selectedStyle[0] = value;
                             prefs.edit().putString(clockStyleKey(a), value).commit();
+                            glPreview.setHighlightedRole(GoodLockClockPreviewView.ROLE_STYLE);
                             render[0].run();
                             showHome(false);
                         }
@@ -4801,23 +4948,35 @@ public class QinsLauncherActivity extends Activity {
         ScrollView editorScroll = new ScrollView(this);
         editorScroll.setFillViewport(false);
         editorScroll.setVerticalScrollBarEnabled(true);
+        editorScroll.setBackgroundColor(pal.bg);
         editorScroll.addView(content, new ScrollView.LayoutParams(-1, -2));
         android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
-                .setTitle("Clock editor · " + a.title)
+                .setTitle("Good Lock · עריכת שעון")
                 .setView(editorScroll)
-                .setPositiveButton("Done", new android.content.DialogInterface.OnClickListener() {
+                .setPositiveButton("סיום", new android.content.DialogInterface.OnClickListener() {
                     @Override public void onClick(android.content.DialogInterface d, int which) {
                         showHome(false);
                     }
                 })
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton("ביטול", null)
                 .create();
         dialog.show();
+        KeyboardSupport.styleDialogButtons(dialog, pal);
         if (dialog.getWindow() != null) {
-            int maxEditorHeight = Math.max(dp(180), Math.min(dp(420), dp(screenHeightDp() - 72)));
+            int maxEditorHeight = Math.max(dp(200), Math.min(dp(420), dp(screenHeightDp() - 56)));
             dialog.getWindow().setLayout(-1, maxEditorHeight);
         }
         render[0].run();
+    }
+
+    private void attachGoodLockRoleFocus(View target, final GoodLockClockPreviewView preview, final int role) {
+        final View.OnFocusChangeListener prev = target.getOnFocusChangeListener();
+        target.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override public void onFocusChange(View v, boolean hasFocus) {
+                if (prev != null) prev.onFocusChange(v, hasFocus);
+                if (hasFocus && preview != null) preview.setHighlightedRole(role);
+            }
+        });
     }
     private float clockSizeForTheme(ThemeManager.Appearance a, boolean small) {
         String style = clockStyle(a);
@@ -5443,9 +5602,10 @@ public class QinsLauncherActivity extends Activity {
         final boolean pixel = ThemeManager.APPEARANCE_PIXEL.equals(a.id);
         final boolean nothing = ThemeManager.APPEARANCE_NOTHING.equals(a.id);
         final boolean[] compactMode = new boolean[] {startCompact};
+        final int[] expandedPage = new int[] {quickTilePage};
         final int[] selected = new int[] {0};
         final String[][] working = new String[][] {getQuickTileKeys(), getExpandedQuickTileKeys()};
-        final int expandedVisibleCount = working[1].length;
+        final int tilesPerExpandedPage = QinsuiQuickSettingsManager.tilesPerPage(p.theme);
 
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -5455,16 +5615,20 @@ public class QinsLauncherActivity extends Activity {
         LinearLayout tabs = new LinearLayout(this);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
         tabs.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        final TextView compactTab = quickEditorButton("Compact", p, null);
-        final TextView expandedTab = quickEditorButton("Expanded", p, null);
-        tabs.addView(compactTab, new LinearLayout.LayoutParams(0, dp(34), 1));
-        LinearLayout.LayoutParams expandedTabParams = new LinearLayout.LayoutParams(0, dp(34), 1);
-        expandedTabParams.leftMargin = dp(6);
-        tabs.addView(expandedTab, expandedTabParams);
+        final TextView compactTab = quickEditorButton("מצומצם", p, null);
+        final TextView expandedTab1 = quickEditorButton("מורחב · 1", p, null);
+        final TextView expandedTab2 = quickEditorButton("מורחב · 2", p, null);
+        tabs.addView(compactTab, new LinearLayout.LayoutParams(0, dp(32), 1));
+        LinearLayout.LayoutParams e1p = new LinearLayout.LayoutParams(0, dp(32), 1);
+        e1p.leftMargin = dp(4);
+        tabs.addView(expandedTab1, e1p);
+        LinearLayout.LayoutParams e2p = new LinearLayout.LayoutParams(0, dp(32), 1);
+        e2p.leftMargin = dp(4);
+        tabs.addView(expandedTab2, e2p);
         content.addView(tabs);
 
         TextView hint = new TextView(this);
-        hint.setText("Select a tile in the preview, then change or move it.");
+        hint.setText("בחר אריח בתצוגה כדי להחליף או להזיז · נתמכים 2 עמודי אריחים בכל הערכות");
         hint.setTextColor(p.muted);
         hint.setTextSize(9);
         hint.setPadding(dp(2), dp(5), dp(2), dp(5));
@@ -5495,21 +5659,21 @@ public class QinsLauncherActivity extends Activity {
         LinearLayout.LayoutParams extrasParams = new LinearLayout.LayoutParams(-1, dp(32));
         extrasParams.topMargin = dp(5);
         content.addView(extras, extrasParams);
-        TextView tileSizes = quickEditorButton("Sizes", p, new View.OnClickListener() {
+        TextView tileSizes = quickEditorButton("גודל", p, new View.OnClickListener() {
             @Override public void onClick(View v) { showQuickTileSizePicker(); }
         });
         extras.addView(tileSizes, new LinearLayout.LayoutParams(0, -1, 1));
-        TextView colors = quickEditorButton("Colors", p, new View.OnClickListener() {
+        TextView colors = quickEditorButton("צבעים", p, new View.OnClickListener() {
             @Override public void onClick(View v) { showThemeEditor(); }
         });
         LinearLayout.LayoutParams colorsParams = new LinearLayout.LayoutParams(0, -1, 1);
         colorsParams.leftMargin = dp(4); extras.addView(colors, colorsParams);
-        TextView clock = quickEditorButton("Clock", p, new View.OnClickListener() {
+        TextView clock = quickEditorButton("שעון", p, new View.OnClickListener() {
             @Override public void onClick(View v) { showClockStylePicker(); }
         });
         LinearLayout.LayoutParams clockParams = new LinearLayout.LayoutParams(0, -1, 1);
         clockParams.leftMargin = dp(4); extras.addView(clock, clockParams);
-        TextView rightKey = quickEditorButton("Right key", p, new View.OnClickListener() {
+        TextView rightKey = quickEditorButton("מקש ימני", p, new View.OnClickListener() {
             @Override public void onClick(View v) { requestRightKeyBinding(); }
         });
         LinearLayout.LayoutParams rightKeyParams = new LinearLayout.LayoutParams(0, -1, 1);
@@ -5521,9 +5685,9 @@ public class QinsLauncherActivity extends Activity {
         editorScroll.setBackgroundColor(p.bg);
         editorScroll.addView(content, new ScrollView.LayoutParams(-1, -2));
         final android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
-                .setTitle("Edit Quick Settings")
+                .setTitle("עריכת הגדרות מהירות")
                 .setView(editorScroll)
-                .setPositiveButton("Done", null)
+                .setPositiveButton("סיום", null)
                 .create();
         dialog.setOnDismissListener(new android.content.DialogInterface.OnDismissListener() {
             @Override public void onDismiss(android.content.DialogInterface d) {
@@ -5544,25 +5708,33 @@ public class QinsLauncherActivity extends Activity {
         compactTab.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { compactMode[0] = true; selected[0] = 0; render[0].run(); }
         });
-        expandedTab.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { compactMode[0] = false; selected[0] = 0; render[0].run(); }
+        expandedTab1.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { compactMode[0] = false; expandedPage[0] = 0; quickTilePage = 0; selected[0] = 0; render[0].run(); }
+        });
+        expandedTab2.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { compactMode[0] = false; expandedPage[0] = 1; quickTilePage = 1; selected[0] = 0; render[0].run(); }
         });
 
         render[0] = new Runnable() {
             @Override public void run() {
-                styleSurface(compactTab, compactMode[0] ? p.tileActive : p.card, p.border, p.focus, p.mono ? 14f : 18f);
+                float tabR = p.mono ? 14f : 18f;
+                styleSurface(compactTab, compactMode[0] ? p.tileActive : p.card, p.border, p.focus, tabR);
                 compactTab.setTextColor(compactMode[0] ? p.textOnActive : p.text);
-                styleSurface(expandedTab, compactMode[0] ? p.card : p.tileActive, p.border, p.focus, p.mono ? 14f : 18f);
-                expandedTab.setTextColor(compactMode[0] ? p.text : p.textOnActive);
+                boolean onE1 = !compactMode[0] && expandedPage[0] == 0;
+                boolean onE2 = !compactMode[0] && expandedPage[0] == 1;
+                styleSurface(expandedTab1, onE1 ? p.tileActive : p.card, p.border, p.focus, tabR);
+                expandedTab1.setTextColor(onE1 ? p.textOnActive : p.text);
+                styleSurface(expandedTab2, onE2 ? p.tileActive : p.card, p.border, p.focus, tabR);
+                expandedTab2.setTextColor(onE2 ? p.textOnActive : p.text);
                 preview.removeAllViews();
                 selectedPreviewTile[0] = null;
 
                 final String[] keys = working[compactMode[0] ? 0 : 1];
-                final int count = compactMode[0] ? 4 : expandedVisibleCount;
+                final int pageOffset = compactMode[0] ? 0 : (expandedPage[0] * tilesPerExpandedPage);
+                final int count = compactMode[0] ? 4 : tilesPerExpandedPage;
                 final int columns = 4;
 
                 if (!compactMode[0] && pixel) {
-                    // Portrait Android 17 brightness bar + Internet/Bluetooth pills
                     LinearLayout sliderBar = new LinearLayout(QinsLauncherActivity.this);
                     sliderBar.setOrientation(LinearLayout.HORIZONTAL);
                     sliderBar.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
@@ -5591,7 +5763,6 @@ public class QinsLauncherActivity extends Activity {
                     pp.bottomMargin = dp(8);
                     preview.addView(pills, pp);
                 } else if (!compactMode[0] && galaxy) {
-                    // Portrait One UI 8 Wi-Fi / Bluetooth pills
                     LinearLayout pills = new LinearLayout(QinsLauncherActivity.this);
                     pills.setOrientation(LinearLayout.HORIZONTAL);
                     pills.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
@@ -5605,7 +5776,6 @@ public class QinsLauncherActivity extends Activity {
                     preview.addView(pills, pp);
                 }
 
-                // Editable tile grid container (navy card wrapper for One UI 8 expanded, OEM card for compact)
                 LinearLayout tileHost = preview;
                 if (compactMode[0] || galaxy) {
                     LinearLayout wrapper = new LinearLayout(QinsLauncherActivity.this);
@@ -5614,7 +5784,7 @@ public class QinsLauncherActivity extends Activity {
                     GradientDrawable wrapBg = new GradientDrawable();
                     wrapBg.setShape(GradientDrawable.RECTANGLE);
                     wrapBg.setColor(compactMode[0] ? p.scrimBg : p.card);
-                    wrapBg.setCornerRadius(dp(compactMode[0] ? 18 : 18));
+                    wrapBg.setCornerRadius(dp(18));
                     if (compactMode[0]) wrapBg.setStroke(dp(1), p.border);
                     wrapper.setBackgroundDrawable(wrapBg);
                     LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(-1, -2);
@@ -5634,8 +5804,9 @@ public class QinsLauncherActivity extends Activity {
                         if (i > 0) rowParams.topMargin = dp(6);
                         tileHost.addView(row, rowParams);
                     }
-                    final int index = i;
-                    boolean isSel = (i == selected[0]);
+                    final int localIdx = i;
+                    final int globalIdx = pageOffset + i;
+                    boolean isSel = (localIdx == selected[0]);
                     LinearLayout tile = new LinearLayout(QinsLauncherActivity.this);
                     tile.setOrientation(LinearLayout.VERTICAL);
                     tile.setGravity(Gravity.CENTER);
@@ -5657,7 +5828,7 @@ public class QinsLauncherActivity extends Activity {
                         iconBox.setBackgroundDrawable(iconShape);
                     }
                     QinsGlyphView glyph = new QinsGlyphView(QinsLauncherActivity.this,
-                            glyphForQuickKey(keys[i]), isSel ? p.textOnActive : p.text);
+                            glyphForQuickKey(keys[globalIdx % keys.length]), isSel ? p.textOnActive : p.text);
                     glyph.setVisualStyle(a.id);
                     int iconSize = compactMode[0] ? 18 : 17;
                     iconBox.addView(glyph, new FrameLayout.LayoutParams(dp(iconSize), dp(iconSize), Gravity.CENTER));
@@ -5665,7 +5836,7 @@ public class QinsLauncherActivity extends Activity {
                     tile.addView(iconBox, new LinearLayout.LayoutParams(dp(boxSize), dp(boxSize)));
 
                     TextView name = new TextView(QinsLauncherActivity.this);
-                    String labelText = quickLabel(keys[i]);
+                    String labelText = quickLabel(keys[globalIdx % keys.length]);
                     name.setText(p.mono ? labelText.toUpperCase(Locale.US) : labelText);
                     name.setTextColor((compactMode[0] && pixel && isSel) ? p.textOnActive : p.text);
                     name.setTextSize(8);
@@ -5681,7 +5852,7 @@ public class QinsLauncherActivity extends Activity {
                     tile.setFocusableInTouchMode(false);
                     tile.setClickable(true);
                     tile.setOnClickListener(new View.OnClickListener() {
-                        @Override public void onClick(View v) { selected[0] = index; render[0].run(); }
+                        @Override public void onClick(View v) { selected[0] = localIdx; render[0].run(); }
                     });
                     if (isSel) selectedPreviewTile[0] = tile;
                     LinearLayout.LayoutParams tileParams = new LinearLayout.LayoutParams(0, -1, 1);
@@ -5700,7 +5871,6 @@ public class QinsLauncherActivity extends Activity {
                     mp.topMargin = dp(7);
                     preview.addView(makeEditorMiniPill(p.tileInactive, 0, 12, "▶  Music", p.text, false), mp);
                 } else if (galaxy) {
-                    // Two uniform One UI portrait sliders
                     for (int s = 0; s < 2; s++) {
                         LinearLayout sRow = new LinearLayout(QinsLauncherActivity.this);
                         sRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -5718,47 +5888,51 @@ public class QinsLauncherActivity extends Activity {
                         preview.addView(sRow, rp);
                     }
                 } else if (nothing) {
-                    // Tall portrait Nothing OS 5 asymmetric media + 2 slender vertical dotted sliders + notifications dock
                     LinearLayout mid = new LinearLayout(QinsLauncherActivity.this);
                     mid.setOrientation(LinearLayout.HORIZONTAL);
                     mid.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
                     View mediaBox = makeEditorMiniPill(p.card, p.border, 12, "♫", p.accent, true);
-                    LinearLayout.LayoutParams mP = new LinearLayout.LayoutParams(0, dp(104), 1.06f);
+                    LinearLayout.LayoutParams mP = new LinearLayout.LayoutParams(0, dp(96), 1.06f);
                     mP.rightMargin = dp(7);
                     mid.addView(mediaBox, mP);
                     LinearLayout slRow = new LinearLayout(QinsLauncherActivity.this);
                     slRow.setOrientation(LinearLayout.HORIZONTAL);
                     slRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-                    LinearLayout.LayoutParams vP = new LinearLayout.LayoutParams(0, dp(104), 1f);
+                    LinearLayout.LayoutParams vP = new LinearLayout.LayoutParams(0, dp(96), 1f);
                     vP.rightMargin = dp(5);
                     slRow.addView(makeEditorMiniPill(p.tileInactive, p.border, 16, "🔊", p.text, true), vP);
-                    LinearLayout.LayoutParams bP = new LinearLayout.LayoutParams(0, dp(104), 1f);
+                    LinearLayout.LayoutParams bP = new LinearLayout.LayoutParams(0, dp(96), 1f);
                     bP.leftMargin = dp(5);
                     slRow.addView(makeEditorMiniPill(p.tileActive, 0, 16, "☀", p.textOnActive, true), bP);
-                    mid.addView(slRow, new LinearLayout.LayoutParams(0, dp(104), 0.94f));
-                    LinearLayout.LayoutParams midP = new LinearLayout.LayoutParams(-1, dp(104));
+                    mid.addView(slRow, new LinearLayout.LayoutParams(0, dp(96), 0.94f));
+                    LinearLayout.LayoutParams midP = new LinearLayout.LayoutParams(-1, dp(96));
                     midP.topMargin = dp(7);
                     midP.bottomMargin = dp(7);
                     preview.addView(mid, midP);
                     preview.addView(makeEditorMiniPill(p.card, p.border, 12, "NOTIFICATIONS", p.muted, true),
-                            new LinearLayout.LayoutParams(-1, dp(32)));
+                            new LinearLayout.LayoutParams(-1, dp(30)));
                 }
 
-                // Preserve keypad focus when the preview is rebuilt after selection or edits.
                 if (selectedPreviewTile[0] != null) selectedPreviewTile[0].requestFocus();
                 actions.removeAllViews();
-                TextView change = quickEditorButton("Change", p, new View.OnClickListener() {
+                TextView change = quickEditorButton("החלף", p, new View.OnClickListener() {
                     @Override public void onClick(View v) {
                         final String[] labels = quickLabels();
-                        new android.app.AlertDialog.Builder(QinsLauncherActivity.this)
-                                .setTitle("Choose tile")
+                        android.app.AlertDialog pick = new android.app.AlertDialog.Builder(QinsLauncherActivity.this)
+                                .setTitle("בחר אריח")
                                 .setItems(labels, new android.content.DialogInterface.OnClickListener() {
                                     @Override public void onClick(android.content.DialogInterface d, int which) {
                                         String[] current = working[compactMode[0] ? 0 : 1];
-                                        current[selected[0]] = QUICK_OPTIONS[which];
-                                        save.run(); render[0].run();
+                                        int targetIdx = pageOffset + selected[0];
+                                        if (targetIdx >= 0 && targetIdx < current.length) {
+                                            current[targetIdx] = QUICK_OPTIONS[which];
+                                            save.run();
+                                            render[0].run();
+                                        }
                                     }
-                                }).setNegativeButton("Cancel", null).show();
+                                }).setNegativeButton("ביטול", null).create();
+                        pick.show();
+                        KeyboardSupport.styleDialogButtons(pick, p);
                     }
                 });
                 actions.addView(change, new LinearLayout.LayoutParams(0, dp(34), 1));
@@ -5769,12 +5943,15 @@ public class QinsLauncherActivity extends Activity {
                     TextView move = quickEditorButton(moveLabels[m], p, new View.OnClickListener() {
                         @Override public void onClick(View v) {
                             String[] current = working[compactMode[0] ? 0 : 1];
-                            int countNow = compactMode[0] ? 4 : expandedVisibleCount;
-                            int target = selected[0] + delta;
-                            if (target < 0 || target >= countNow) return;
-                            if ((delta == -1 || delta == 1) && selected[0] / columns != target / columns) return;
-                            String temp = current[selected[0]]; current[selected[0]] = current[target]; current[target] = temp;
-                            selected[0] = target; save.run(); render[0].run();
+                            int targetLocal = selected[0] + delta;
+                            if (targetLocal < 0 || targetLocal >= count) return;
+                            if ((delta == -1 || delta == 1) && selected[0] / columns != targetLocal / columns) return;
+                            int srcG = pageOffset + selected[0];
+                            int dstG = pageOffset + targetLocal;
+                            if (srcG < current.length && dstG < current.length) {
+                                String temp = current[srcG]; current[srcG] = current[dstG]; current[dstG] = temp;
+                                selected[0] = targetLocal; save.run(); render[0].run();
+                            }
                         }
                     });
                     LinearLayout.LayoutParams moveParams = new LinearLayout.LayoutParams(0, dp(34), 0.62f);
@@ -5785,6 +5962,7 @@ public class QinsLauncherActivity extends Activity {
         };
 
         dialog.show();
+        KeyboardSupport.styleDialogButtons(dialog, p);
         render[0].run();
         if (dialog.getWindow() != null) dialog.getWindow().setLayout(-1, -2);
         if (selectedPreviewTile[0] != null) selectedPreviewTile[0].requestFocus();
@@ -5888,6 +6066,12 @@ public class QinsLauncherActivity extends Activity {
     }
 
     private void showQuickPanel(boolean focusFirst) {
+        final String savedFocusTag;
+        final int savedScrollY = quickPanelScrollView != null ? quickPanelScrollView.getScrollY() : 0;
+        View prevFocus = getCurrentFocus();
+        savedFocusTag = (!focusFirst && prevFocus != null && prevFocus.getTag() instanceof String)
+                ? (String) prevFocus.getTag() : null;
+
         boolean shouldAnimate = focusFirst && (!quickPanelVisible || !quickPanelExpanded);
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
         removeCompactPanelOverlay();
@@ -5980,6 +6164,7 @@ public class QinsLauncherActivity extends Activity {
         topUtility.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
 
         final TextView pageToggle = new TextView(this);
+        pageToggle.setTag("qs:page-toggle");
         int notificationCount = NotificationBridgeService.snapshot().size();
         if (quickPanelPage == 0) {
             pageToggle.setText(getString(R.string.launcher_notifications_tab) +
@@ -6005,6 +6190,7 @@ public class QinsLauncherActivity extends Activity {
         // Show Light/Dark toggle only when Modern UI is active and NOT on Nothing OS 5 (Dark Mode only).
         if (!classic && quickTheme != QinsuiQuickSettingsManager.ThemeType.NOTHING_OS_5) {
             TextView modeToggle = new TextView(this);
+            modeToggle.setTag("qs:mode-toggle");
             modeToggle.setText(qs.dark ? "☀" : "☾");
             modeToggle.setTextColor(qs.text);
             modeToggle.setTextSize(12);
@@ -6033,6 +6219,7 @@ public class QinsLauncherActivity extends Activity {
         }
 
         TextView editQuick = new TextView(this);
+        editQuick.setTag("qs:edit-quick");
         editQuick.setText("✎");
         editQuick.setTextColor(classic ? 0xFF3B82F6 : qs.accent);
         editQuick.setTextSize(13);
@@ -6137,13 +6324,11 @@ public class QinsLauncherActivity extends Activity {
                     toggleSleepMode();
                     showQuickPanel(false);
                 } else if ("location".equals(action)) {
-                    try { startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)); }
-                    catch (RuntimeException ignored) { openSystemSettings(); }
+                    openQuickSetting("location");
                 } else if ("clock".equals(action)) {
-                    try { startActivity(new Intent(Settings.ACTION_DATE_SETTINGS)); }
-                    catch (RuntimeException ignored) { openSystemSettings(); }
+                    openQuickSetting("clock");
                 } else if ("airplane".equals(action)) {
-                    openSystemSettings();
+                    openQuickSetting("airplane");
                 } else if ("home".equals(action)) {
                     closeQuickPanelAnimated(new Runnable() {
                         @Override public void run() { showHome(false); }
@@ -6154,14 +6339,22 @@ public class QinsLauncherActivity extends Activity {
                     performQuickAction(action);
                 }
             }
+            @Override public void onLongAction(String action) {
+                openQuickSetting(action);
+            }
+            @Override public void onSwitchTilePage(int nextPage) {
+                quickTilePage = Math.max(0, Math.min(1, nextPage));
+                showQuickPanel(false);
+            }
             @Override public void onOpenNotifications() {
                 switchQuickPanelPage(1);
             }
         });
         quickSettingsUi.setFlashlightActive(flashlightEnabled);
+        quickSettingsUi.setTilePage(quickTilePage);
         View themedQuickSettings = quickSettingsUi.build(quickTheme, getExpandedQuickTileKeys());
         // Allocate the full remaining portrait viewport height to ALL three OEM layouts so
-        // Android 17, One UI 8, and Nothing OS 5 fill the 240x320 screen vertically.
+        // Android 16, One UI 9, and Nothing OS 3 fill the 240x320 screen vertically.
         int qsViewportPx = Math.max(dp(260),
                 getResources().getDisplayMetrics().heightPixels - dp(30));
         panel.addView(themedQuickSettings, new LinearLayout.LayoutParams(-1, qsViewportPx));
@@ -6180,12 +6373,14 @@ public class QinsLauncherActivity extends Activity {
                 qs, a, false, new View.OnClickListener() {
             @Override public void onClick(View v) { showQuickSettingsEditor(false); }
         });
+        customize.setTag("qs:tool-customize");
         tools.addView(customize, new LinearLayout.LayoutParams(0, -1, 1f));
 
         View themeSettings = makeOemToolPill("palette", getString(R.string.launcher_theme_settings),
                 qs, a, true, new View.OnClickListener() {
             @Override public void onClick(View v) { showThemeEditor(); }
         });
+        themeSettings.setTag("qs:tool-theme");
         LinearLayout.LayoutParams themeParams = new LinearLayout.LayoutParams(0, -1, 1f);
         themeParams.leftMargin = dp(7);
         tools.addView(themeSettings, themeParams);
@@ -6196,6 +6391,19 @@ public class QinsLauncherActivity extends Activity {
             View firstFocusable = findFirstFocusable(themedQuickSettings);
             if (firstFocusable != null) firstFocusable.requestFocus();
             else pageToggle.requestFocus();
+        } else if (savedFocusTag != null) {
+            View restored = findViewByTagRecursive(panel, savedFocusTag);
+            if (restored != null && restored.isFocusable()) {
+                restored.requestFocus();
+            } else {
+                View firstFocusable = findFirstFocusable(themedQuickSettings);
+                if (firstFocusable != null) firstFocusable.requestFocus();
+            }
+            if (savedScrollY > 0) {
+                scroll.post(new Runnable() {
+                    @Override public void run() { scroll.scrollTo(0, savedScrollY); }
+                });
+            }
         }
         if (shouldAnimate) animateQuickShadeOpen(scroll);
     }
@@ -7487,7 +7695,8 @@ public class QinsLauncherActivity extends Activity {
             boolean wifiOn = false;
             try { wifiOn = wifi != null && wifi.isWifiEnabled() && wifi.getConnectionInfo() != null &&
                     wifi.getConnectionInfo().getNetworkId() >= 0; } catch (RuntimeException ignored) { }
-            wifiStatusIndicator.setTextColor(wifiOn ? a.accent : a.muted);
+            wifiStatusIndicator.setVisualStyle(a.id);
+            wifiStatusIndicator.setTint(wifiOn ? a.accent : a.muted);
             wifiStatusIndicator.setVisibility(wifiOn ? View.VISIBLE : View.GONE);
         }
         if (usbStatusIndicator != null) {
@@ -7779,6 +7988,7 @@ public class QinsLauncherActivity extends Activity {
     private boolean isLongPressTargetTag(String tag) {
         return tag.startsWith("home:") || tag.startsWith("drawer:") ||
                 tag.startsWith("page-dot:") || tag.startsWith("quick:") ||
+                tag.startsWith("compact-quick:") ||
                 "compact-quick-tile".equals(tag) ||
                 "home:drawer-trigger".equals(tag) || "pages".equals(tag);
     }
@@ -7799,6 +8009,7 @@ public class QinsLauncherActivity extends Activity {
         if (isWidgetCardDescendant(target)) { showMusicWidgetActions(); return true; }
         if (!(target.getTag() instanceof String)) return false;
         String tag = (String) target.getTag();
+        if (tag.startsWith("compact-quick:")) return openQuickSetting(tag.substring("compact-quick:".length()));
         if ("compact-quick-tile".equals(tag)) { showQuickSettingsEditor(true); return true; }
         if ("home:clock".equals(tag)) { showClockStylePicker(); return true; }
         if ("pages".equals(tag) || tag.startsWith("page-dot:")) { showAddPageDialog(); return true; }

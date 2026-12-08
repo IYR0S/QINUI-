@@ -215,11 +215,19 @@ public final class QinsGlyphView extends View {
     }
 
     private void drawWifi(Canvas c) {
-        c.drawArc(new RectF(-10, -10, 10, 10), 225, 90, false, paint);
-        c.drawArc(new RectF(-6.5f, -6.5f, 6.5f, 6.5f), 225, 90, false, paint);
-        c.drawArc(new RectF(-3, -3, 3, 3), 225, 90, false, paint);
+        Paint.Cap prevCap = paint.getStrokeCap();
+        float prevWidth = paint.getStrokeWidth();
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStrokeWidth(2.15f);
+        float cy = 7.4f;
+        c.drawArc(new RectF(-14.2f, cy - 14.2f, 14.2f, cy + 14.2f), 226, 88, false, paint);
+        c.drawArc(new RectF(-9.8f, cy - 9.8f, 9.8f, cy + 9.8f), 227, 86, false, paint);
+        c.drawArc(new RectF(-5.5f, cy - 5.5f, 5.5f, cy + 5.5f), 229, 82, false, paint);
         paint.setStyle(Paint.Style.FILL);
-        c.drawCircle(0, 8.5f, 1.7f, paint);
+        c.drawCircle(0, cy, 1.85f, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeCap(prevCap);
+        paint.setStrokeWidth(prevWidth);
     }
 
     private void drawBluetooth(Canvas c) {
