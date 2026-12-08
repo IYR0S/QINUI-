@@ -62,6 +62,7 @@ public class MainActivity extends Activity {
         addButton(page, "Home Studio", HomeStudioActivity.class);
         addButton(page, "Theme Studio", ThemeStudioActivity.class);
         addButton(page, "App Menu", AppMenuActivity.class);
+        addButton(page, getString(R.string.w2q_qin_app_name), com.qins.uistudio.bt.BtTransferActivity.class);
 
         setContentView(page);
         if (page.getChildCount() > 2) page.getChildAt(2).requestFocus();
