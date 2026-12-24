@@ -2,15 +2,15 @@ package com.qins.uistudio;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.CheckBox;
 
 /**
- * Shared app shell: applies the saved palette to every Studio screen and
- * exposes the in-app menu through the physical MENU key.
+ * Shared app shell: applies the active OEM palette (One UI 9 / Android 16 / Nothing OS 3
+ * + Light/Dark + Custom user colors) to every Studio screen and button.
  */
 public abstract class StudioActivity extends Activity {
     private int dp(float value) {
@@ -40,36 +40,51 @@ public abstract class StudioActivity extends Activity {
     }
 
     private void applyTheme(View root) {
-        // Theme Studio intentionally previews the separate palette selector.
-        // Every other studio screen follows the active Galaxy / Pixel / Nothing
-        // appearance so its controls do not look like a different application.
-        if (this instanceof ThemeStudioActivity) {
-            ThemeManager.Palette palette = ThemeManager.getPalette(this);
-            root.setBackgroundColor(palette.background);
-            styleButtons(root, palette.surface, palette.accent, palette.text, dp(8));
-        } else {
-            ThemeManager.Appearance appearance = ThemeManager.getAppearance(this);
+        ThemeManager.Appearance appearance = ThemeManager.getAppearance(this);
+        if (!ThemeManager.isModernUiEnabled(this)) {
             root.setBackgroundColor(appearance.background);
-            styleButtons(root, appearance.surface, appearance.accent, appearance.text,
-                    dp(appearance.tileCornerDp));
+            styleLegacyButtons(root, appearance.surface, appearance.border,
+                    appearance.focus, appearance.text, dp(8));
+            return;
         }
+        QinsuiQuickSettingsManager.OemPalette pal =
+                QinsuiQuickSettingsManager.OemPalette.forContext(this, appearance.id);
+        root.setBackgroundColor(pal.bg);
+        styleOemControls(root, pal);
     }
 
-    private void styleButtons(View view, int fill, int accent, int text, int radius) {
-        if (view instanceof Button) {
-            KeyboardSupport.styleFocusable((Button) view, fill, accent, text, radius);
-            ((Button) view).setAllCaps(false);
+    private void styleOemControls(View view, QinsuiQuickSettingsManager.OemPalette pal) {
+        if (view instanceof Button || view instanceof CheckBox) {
+            if (!"skip-auto-style".equals(view.getTag())) {
+                boolean primary = "primary".equals(view.getTag());
+                KeyboardSupport.styleOemButton(view, pal, primary);
+            }
         }
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
             for (int i = 0; i < group.getChildCount(); i++) {
-                styleButtons(group.getChildAt(i), fill, accent, text, radius);
+                styleOemControls(group.getChildAt(i), pal);
+            }
+        }
+    }
+
+    private void styleLegacyButtons(View view, int fill, int border, int focus, int text, int radius) {
+        if (view instanceof Button || view instanceof CheckBox) {
+            if (!"skip-auto-style".equals(view.getTag())) {
+                KeyboardSupport.styleFocusable(view, fill, border, focus, text, radius);
+                if (view instanceof Button) ((Button) view).setAllCaps(false);
+            }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                styleLegacyButtons(group.getChildAt(i), fill, border, focus, text, radius);
             }
         }
     }
 
     @Override public boolean onKeyDown(int keyCode, KeyEvent event) {
-        if (keyCode == KeyEvent.KEYCODE_MENU && this instanceof AppMenuActivity == false) {
+        if (keyCode == KeyEvent.KEYCODE_MENU && !(this instanceof AppMenuActivity)) {
             startActivity(new Intent(this, AppMenuActivity.class));
             return true;
         }

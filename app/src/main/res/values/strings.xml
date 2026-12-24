@@ -121,4 +121,6 @@
     <string name="launcher_edge_settings">Edge Panel settings</string>
     <string name="launcher_edge_choose_apps">Choose apps for Edge Panel</string>
     <string name="launcher_edge_disable">Turn off Edge Panel</string>
+    <string name="home_bridge_service_label">QINS UI Home Update</string>
+    <string name="home_bridge_service_description">Replaces the stock QINS home screen seamlessly without registering a second launcher or prompting you to choose a launcher. Does not read screen text.</string>
 </resources>
