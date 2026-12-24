@@ -32,6 +32,17 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <receiver android:name=".QinsDeviceAdminReceiver"
+            android:label="@string/qins_home"
+            android:permission="android.permission.BIND_DEVICE_ADMIN"
+            android:exported="true">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/qins_device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
         <service android:name=".bt.TransferService" android:exported="false" />
         <activity android:name=".bt.BtTransferActivity"
             android:label="@string/w2q_qin_app_name"

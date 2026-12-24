@@ -56,7 +56,7 @@ public final class QinsuiQuickSettingsManager {
     private static final int FOREST_LIGHT_TEXT = Color.rgb(220, 232, 223);
     private static final int FOREST_MUTED = Color.rgb(154, 176, 161);
     private static final int FOREST_BORDER = Color.rgb(51, 67, 56);
-    private static final int FOREST_RAIL = Color.rgb(66, 86, 72);
+    private static final int FOREST_RAIL = Color.rgb(96, 120, 104);
 
     // Android 17 / Pixel Light palette (soft sage canvas, rich emerald-sage active, tonal sage inactive)
     private static final int PIXEL_LIGHT_BG = Color.rgb(239, 244, 238);
@@ -67,7 +67,7 @@ public final class QinsuiQuickSettingsManager {
     private static final int PIXEL_LIGHT_TEXT = Color.rgb(22, 35, 28);
     private static final int PIXEL_LIGHT_MUTED = Color.rgb(85, 107, 94);
     private static final int PIXEL_LIGHT_BORDER = Color.rgb(199, 214, 200);
-    private static final int PIXEL_LIGHT_RAIL = Color.rgb(183, 203, 185);
+    private static final int PIXEL_LIGHT_RAIL = Color.rgb(150, 178, 156);
 
     // One UI 8 / Samsung Dark palette (pure OLED black base, neutral dark charcoal cards, Samsung Blue active)
     private static final int ONE_UI_DARK_BG = Color.BLACK;
@@ -103,8 +103,8 @@ public final class QinsuiQuickSettingsManager {
     private static final int NOTHING_BORDER = Color.rgb(50, 50, 56);
     private static final int RED = Color.rgb(215, 25, 33);
 
-    private static final int PIXEL_SLIDER_DP = 44;
-    private static final int ONE_UI_SLIDER_DP = 54;
+    private static final int PIXEL_SLIDER_DP = 40;
+    private static final int ONE_UI_SLIDER_DP = 46;
     private static final int NOTHING_MIDDLE_MIN_HEIGHT_DP = 176;
 
     /** Shared OEM Quick Settings palette used by expanded shade, compact shade, notifications, editor preview and edge bar. */
@@ -622,13 +622,13 @@ public final class QinsuiQuickSettingsManager {
         add(root, top, -1, topPillH, 0, 0, 0, 0, sc(8));
 
         int offset = tilePage * 8;
-        int circleSize = sc(42);
-        int rowHeight = circleSize + sc(15);
+        int circleSize = sc(44);
+        int rowHeight = circleSize + sc(14);
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setGravity(Gravity.CENTER);
         card.setPadding(dp(8), dp(sc(9)), dp(8), dp(sc(9)));
-        card.setBackground(round(pal.card, 26, pal.dark ? 0 : pal.border));
+        card.setBackground(round(pal.card, 26, pal.dark ? Color.rgb(34, 36, 42) : pal.border));
         for (int r = 0; r < 2; r++) {
             LinearLayout grid = row();
             grid.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
@@ -644,7 +644,7 @@ public final class QinsuiQuickSettingsManager {
                 grid.addView(slot, new LinearLayout.LayoutParams(0, dp(rowHeight), 1f));
             }
             LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, dp(rowHeight));
-            if (r > 0) rp.topMargin = dp(sc(7));
+            if (r > 0) rp.topMargin = dp(sc(6));
             card.addView(grid, rp);
         }
         add(root, card, -1, 0, 1f, 0, 0, 0, sc(4));
@@ -657,19 +657,23 @@ public final class QinsuiQuickSettingsManager {
 
     private void buildNothing(LinearLayout root, String[] tileKeys) {
         int offset = tilePage * 4;
-        int topCircle = sc(44);
-        int topRowH = topCircle + sc(15);
+        int topCircle = sc(46);
+        int topRowH = topCircle + sc(14);
         LinearLayout top = row();
         top.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         for (int i = 0; i < 4; i++) {
             int idx = offset + i;
             final String action = tileKeys[idx % tileKeys.length];
             final boolean active = isActionActive(action);
-            final boolean red = ("sound".equals(action) && !active) || ("dnd".equals(action) && active);
+            final boolean signatureRed = (i == 3) || ("sound".equals(action) && !active) || ("dnd".equals(action) && active);
+            int tileBg = active
+                    ? (signatureRed ? RED : pal.tileActive)
+                    : Color.rgb(24, 24, 28);
+            int iconFg = active
+                    ? (signatureRed ? WHITE : pal.textOnActive)
+                    : (signatureRed ? RED : pal.text);
             LinearLayout slot = labeledCircleSlot(action, idx,
-                    active ? pal.tileActive : pal.card,
-                    active ? pal.textOnActive : (red ? pal.accent : pal.text),
-                    topCircle, pal.focus, true, false);
+                    tileBg, iconFg, topCircle, pal.focus, true, false);
             top.addView(slot, new LinearLayout.LayoutParams(0, dp(topRowH), 1f));
         }
         add(root, top, -1, topRowH, 0, 0, 0, 0, sc(3));
@@ -882,48 +886,107 @@ public final class QinsuiQuickSettingsManager {
     }
 
     private void addMediaBar(LinearLayout root, final int background, int accent, int height) {
-        final int restBorder = pal.dark ? 0 : pal.border;
+        final int restBorder = pal.dark ? Color.rgb(48, 60, 52) : pal.border;
         final int focusBorder = pal.focus;
         LinearLayout bar = row();
         bar.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(dp(10), dp(6), dp(10), dp(6));
+        bar.setPadding(dp(9), dp(5), dp(8), dp(5));
         bar.setBackground(round(background, 18, restBorder));
 
+        // Resolve live playing track if available
+        String trackLabel = isHebrewLocale() ? "נגן מוזיקה" : "Music";
+        boolean playingNow = false;
+        try {
+            playingNow = (audio != null && audio.isMusicActive()) || NotificationBridgeService.isBroadcastPlaying();
+        } catch (RuntimeException ignored) { }
+        try {
+            NotificationBridgeService.BroadcastTrack bt = NotificationBridgeService.getBroadcastTrack();
+            if (bt != null && bt.title != null && bt.title.length() > 0) {
+                trackLabel = bt.title;
+            } else {
+                List<NotificationBridgeService.NotificationItem> items = NotificationBridgeService.snapshot();
+                for (int i = 0; i < items.size(); i++) {
+                    NotificationBridgeService.NotificationItem it = items.get(i);
+                    if (it.media && it.title != null && it.title.length() > 0) {
+                        trackLabel = it.title;
+                        break;
+                    }
+                }
+            }
+        } catch (RuntimeException ignored) { }
+
         FrameLayout artBadge = new FrameLayout(context);
-        artBadge.setBackground(round(pal.badgeBg, 10, 0));
-        QinsGlyphView note = new QinsGlyphView(context, "media", accent);
+        artBadge.setBackground(round(pal.dark ? Color.rgb(66, 36, 44) : pal.badgeBg, 10, 0));
+        QinsGlyphView note = new QinsGlyphView(context, "media", pal.dark ? Color.rgb(245, 194, 200) : accent);
         note.setVisualStyle("pixel");
-        artBadge.addView(note, new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
-        int badgeDim = Math.max(28, height - 14);
+        artBadge.addView(note, new FrameLayout.LayoutParams(dp(19), dp(19), Gravity.CENTER));
+        int badgeDim = Math.max(28, height - 12);
         LinearLayout.LayoutParams badgeP = new LinearLayout.LayoutParams(dp(badgeDim), dp(badgeDim));
-        badgeP.rightMargin = dp(10);
+        badgeP.rightMargin = dp(9);
         bar.addView(artBadge, badgeP);
 
         TextView title = new TextView(context);
-        title.setText(isHebrewLocale() ? "נגן מוזיקה" : "Music");
+        title.setText(trackLabel);
         title.setTextColor(pal.text);
         title.setTextSize(11);
         title.setSingleLine(true);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
 
-        TextView play = new TextView(context);
-        play.setText("▶");
-        play.setTextColor(accent);
-        play.setTextSize(18);
-        play.setGravity(Gravity.CENTER);
-        bar.addView(play, new LinearLayout.LayoutParams(dp(28), -1));
-
-        bar.setFocusable(true);
-        bar.setFocusableInTouchMode(false);
-        bar.setTag("quick:media#bar");
-        bar.setLongClickable(true);
-        bar.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+        // Compact Prev + Play/Pause transport controls matching the leftmost phone in the reference image
+        TextView prevBtn = new TextView(context);
+        prevBtn.setText("⏮");
+        prevBtn.setTextColor(pal.muted);
+        prevBtn.setTextSize(13);
+        prevBtn.setGravity(Gravity.CENTER);
+        prevBtn.setFocusable(true);
+        prevBtn.setFocusableInTouchMode(false);
+        prevBtn.setTag("quick:media#prev");
+        prevBtn.setBackground(round(0x00000000, 12, 0));
+        prevBtn.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override public void onFocusChange(View v, boolean focused) {
-                v.setBackground(round(background, 18, focused ? focusBorder : restBorder));
+                v.setBackground(round(focused ? pal.card : 0x00000000, 12, focused ? focusBorder : 0));
             }
         });
+        prevBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                NotificationBridgeService.sendMediaKey(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS);
+                if (listener != null) listener.onAction("refresh");
+            }
+        });
+        bar.addView(prevBtn, new LinearLayout.LayoutParams(dp(26), dp(28)));
+
+        TextView play = new TextView(context);
+        play.setText(playingNow ? "Ⅱ" : "▶");
+        play.setTextColor(accent);
+        play.setTextSize(playingNow ? 14 : 16);
+        play.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        play.setGravity(Gravity.CENTER);
+        play.setFocusable(true);
+        play.setFocusableInTouchMode(false);
+        play.setTag("quick:media#bar");
+        play.setLongClickable(true);
+        play.setBackground(round(0x00000000, 12, 0));
+        play.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override public void onFocusChange(View v, boolean focused) {
+                v.setBackground(round(focused ? pal.card : 0x00000000, 12, focused ? focusBorder : 0));
+            }
+        });
+        play.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { dispatch("media"); }
+        });
+        play.setOnLongClickListener(new View.OnLongClickListener() {
+            @Override public boolean onLongClick(View v) {
+                if (listener != null) listener.onLongAction("media");
+                return true;
+            }
+        });
+        LinearLayout.LayoutParams playLp = new LinearLayout.LayoutParams(dp(28), dp(28));
+        playLp.leftMargin = dp(2);
+        bar.addView(play, playLp);
+
         bar.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { dispatch("media"); }
         });
@@ -978,11 +1041,11 @@ public final class QinsuiQuickSettingsManager {
         pill.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         pill.setGravity(Gravity.CENTER_VERTICAL);
         pill.setPadding(dp(10), dp(6), dp(9), dp(6));
-        pill.setBackground(round(fillColor, 28, restBorder));
+        pill.setBackground(round(fillColor, 26, restBorder));
 
         QinsGlyphView glyph = new QinsGlyphView(context, glyphKey, active ? pal.textOnActive : pal.text);
         glyph.setVisualStyle("pixel");
-        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(dp(25), dp(25));
+        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(dp(24), dp(24));
         gp.rightMargin = dp(7);
         pill.addView(glyph, gp);
 
@@ -1004,13 +1067,22 @@ public final class QinsuiQuickSettingsManager {
         textCol.addView(state);
         pill.addView(textCol, new LinearLayout.LayoutParams(0, -2, 1f));
 
+        if ("wifi".equals(glyphKey)) {
+            TextView chevron = new TextView(context);
+            chevron.setText("›");
+            chevron.setTextSize(14);
+            chevron.setTextColor(active ? pal.textOnActive : pal.muted);
+            chevron.setPadding(dp(3), 0, 0, 0);
+            pill.addView(chevron, new LinearLayout.LayoutParams(-2, -2));
+        }
+
         pill.setFocusable(true);
         pill.setFocusableInTouchMode(false);
         pill.setLongClickable(true);
         pill.setTag("quick:" + glyphKey + "#top");
         pill.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override public void onFocusChange(View v, boolean focused) {
-                v.setBackground(round(fillColor, 28, focused ? focusBorder : restBorder));
+                v.setBackground(round(fillColor, 26, focused ? focusBorder : restBorder));
             }
         });
         pill.setOnClickListener(new View.OnClickListener() {
@@ -1027,9 +1099,11 @@ public final class QinsuiQuickSettingsManager {
 
     private View topPill(String label, final boolean active, final boolean wifi, final Runnable action) {
         final String actionKey = wifi ? "wifi" : "bluetooth";
-        final int pillBg = active ? pal.tileActive : pal.pillInactive;
+        // Authentic One UI 8/9 active pill contrast (bright ice-white pill with dark navy text & blue badge in dark mode).
+        final boolean crispOneUiActive = active && pal.dark && !pal.hasCustomAccent;
+        final int pillBg = active ? (crispOneUiActive ? Color.rgb(218, 234, 255) : pal.tileActive) : pal.pillInactive;
         final int defaultBorder = pal.dark
-                ? (active ? Color.rgb(185, 210, 245) : Color.rgb(52, 74, 108))
+                ? (active ? Color.rgb(225, 238, 255) : Color.rgb(46, 50, 58))
                 : (active ? pal.tileActive : pal.border);
         final int focusBorder = pal.focus;
         int iconCircle = sc(34);
@@ -1046,7 +1120,7 @@ public final class QinsuiQuickSettingsManager {
         pill.addView(icon, new LinearLayout.LayoutParams(dp(iconCircle), dp(iconCircle)));
         TextView text = new TextView(context);
         text.setText(label);
-        text.setTextColor(active ? pal.textOnActive : pal.text);
+        text.setTextColor(active ? (crispOneUiActive ? Color.rgb(16, 30, 54) : pal.textOnActive) : pal.text);
         text.setTextSize(11);
         text.setSingleLine(true);
         text.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
@@ -1528,31 +1602,37 @@ public final class QinsuiQuickSettingsManager {
             float w = getWidth();
             float h = getHeight();
             if (w <= 0 || h <= 0) return;
-            int cols = 9;
-            int rows = 9;
+            int cols = 11;
+            int rows = 11;
             float cell = Math.min(w / cols, h / rows);
-            float baseRadius = Math.max(1.4f, cell * 0.30f);
+            float baseRadius = Math.max(1.3f, cell * 0.31f);
             float startX = (w - cell * cols) / 2f + cell / 2f;
             float startY = (h - cell * rows) / 2f + cell / 2f;
+            float centerC = (cols - 1) / 2f;
+            float centerR = (rows - 1) / 2f;
             boolean playing = isMusicPlaying();
             for (int r = 0; r < rows; r++) {
                 for (int c = 0; c < cols; c++) {
-                    boolean inNote = r >= 1 && r <= 7 && c >= 1 && c <= 7 &&
-                            ((NOTE_MASK[r - 1] >> (6 - (c - 1))) & 1) == 1;
+                    boolean inNote = r >= 2 && r <= 8 && c >= 2 && c <= 8 &&
+                            ((NOTE_MASK[r - 2] >> (6 - (c - 2))) & 1) == 1;
+                    float cx = startX + c * cell;
+                    float cy = startY + r * cell;
                     if (inNote) {
-                        float nr = playing && ((animTick + c) % 4 == 0) ? baseRadius * 1.12f : baseRadius;
-                        canvas.drawCircle(startX + c * cell, startY + r * cell, nr, brightDot);
+                        float nr = playing && ((animTick + c) % 4 == 0) ? baseRadius * 1.14f : baseRadius * 1.05f;
+                        canvas.drawCircle(cx, cy, nr, brightDot);
                     } else if (playing) {
-                        // Subtle traveling red equalizer wave behind the note during playback.
-                        int barHeight = 2 + ((animTick * 2 + c * 3) % 6);
+                        int barHeight = 3 + ((animTick * 2 + c * 3) % 7);
                         int rowFromBottom = (rows - 1) - r;
                         boolean activeWave = rowFromBottom < barHeight;
                         Paint p = activeWave ? (((r + c + animTick) % 3 == 0) ? pulseDot : litDot) : dimDot;
-                        float rr = activeWave ? baseRadius * 1.05f : baseRadius * 0.85f;
-                        canvas.drawCircle(startX + c * cell, startY + r * cell, rr, p);
+                        float rr = activeWave ? baseRadius * 1.04f : baseRadius * 0.80f;
+                        canvas.drawCircle(cx, cy, rr, p);
                     } else {
-                        Paint p = ((r + c) % 2 == 0) ? litDot : dimDot;
-                        canvas.drawCircle(startX + c * cell, startY + r * cell, baseRadius, p);
+                        // Radial Nothing red vignette glow radiating from behind the musical note.
+                        float dist = (float) Math.hypot(c - centerC, r - centerR);
+                        Paint p = dist < 3.4f ? pulseDot : (dist < 5.0f ? litDot : dimDot);
+                        float rr = dist < 3.6f ? baseRadius * 1.02f : (dist < 5.2f ? baseRadius * 0.90f : baseRadius * 0.74f);
+                        canvas.drawCircle(cx, cy, rr, p);
                     }
                 }
             }
@@ -1682,9 +1762,9 @@ public final class QinsuiQuickSettingsManager {
             pctPaint.setColor(pctY >= fillTop + dp(getContext(), 2) ? iconOnFillColor : Color.rgb(160, 160, 166));
             canvas.drawText(String.valueOf(value), w / 2f, pctY, pctPaint);
 
-            // Icon near bottom of pill with adaptive contrast over fill vs track
-            float iconCy = h - dp(getContext(), 16);
-            float iconR = Math.min(w * 0.22f, dp(getContext(), 7));
+            // Bold icon near bottom of pill with adaptive contrast over fill vs track
+            float iconCy = h - dp(getContext(), 17);
+            float iconR = Math.min(w * 0.25f, dp(getContext(), 8.5f));
             iconPaint.setColor(iconCy >= fillTop ? iconOnFillColor : iconOnTrackColor);
             if (brightness) {
                 drawSunIcon(canvas, w / 2f, iconCy, iconR, iconPaint, getContext());

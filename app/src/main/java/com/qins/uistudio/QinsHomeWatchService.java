@@ -96,14 +96,25 @@ public class QinsHomeWatchService extends Service {
             if (Intent.ACTION_SCREEN_OFF.equals(action)) {
                 screenOn = false;
                 handler.removeCallbacks(pollTask);
+                ScreenSleepController.restoreSavedTimeout(QinsHomeWatchService.this);
+                QinsLauncherActivity.dismissSleepCurtainIfActive();
             } else if (Intent.ACTION_SCREEN_ON.equals(action)) {
                 screenOn = true;
+                ScreenSleepController.restoreSavedTimeout(QinsHomeWatchService.this);
+                QinsLauncherActivity.dismissSleepCurtainIfActive();
                 handler.removeCallbacks(pollTask);
                 handler.post(pollTask);
             } else if (Intent.ACTION_CLOSE_SYSTEM_DIALOGS.equals(action)) {
                 String reason = intent.getStringExtra("reason");
                 if ("homekey".equals(reason)) {
-                    // Physical Home key pressed: check right away and again after the stock launcher wakes.
+                    // On Qin 1s+, the Red Hang-Up button also sends homekey:
+                    // If the user is ALREADY on the clean Home screen, short-pressing Red turns off the screen!
+                    if (QinsLauncherActivity.isOnCleanHomeForAtLeast(500L)) {
+                        handler.removeCallbacks(homeKeyCheck);
+                        QinsLauncherActivity.requestSleepFromHome();
+                        return;
+                    }
+                    // Otherwise (inside an app, drawer, or quick settings), return cleanly to Home.
                     handler.removeCallbacks(homeKeyCheck);
                     handler.post(homeKeyCheck);
                     handler.postDelayed(homeKeyCheck, 85L);

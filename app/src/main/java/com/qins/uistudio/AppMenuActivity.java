@@ -228,6 +228,23 @@ public class AppMenuActivity extends StudioActivity {
             }
         });
 
+        final boolean instantLockAdmin = ScreenSleepController.isDeviceAdminActive(this);
+        addItem(page, instantLockAdmin
+                ? "✓ כיבוי מסך מיידי במקש ניתוק: פעיל (0ms)"
+                : "🌙 כיבוי מסך מיידי במקש ניתוק (אופציונלי · מהיר יותר)",
+                false,
+                new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (instantLockAdmin) {
+                    android.widget.Toast.makeText(AppMenuActivity.this,
+                            "כיבוי מסך מיידי כבר מופעל — לחיצה על מקש הניתוק במסך הבית מכבה מיד את המסך.",
+                            android.widget.Toast.LENGTH_SHORT).show();
+                } else {
+                    ScreenSleepController.requestDeviceAdmin(AppMenuActivity.this);
+                }
+            }
+        });
+
         addItem(page, "🎵 הגדרות ווידג'ט מוזיקה", false, new View.OnClickListener() {
             @Override public void onClick(View v) {
                 startActivity(new Intent(AppMenuActivity.this, MusicWidgetSettingsActivity.class));

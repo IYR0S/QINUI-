@@ -181,7 +181,12 @@ public class QinsLauncherActivity extends Activity {
 
     private final BroadcastReceiver systemReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
-            if ("android.hardware.usb.action.USB_STATE".equals(intent.getAction())) {
+            String action = intent == null ? null : intent.getAction();
+            if (Intent.ACTION_SCREEN_OFF.equals(action) || Intent.ACTION_SCREEN_ON.equals(action)) {
+                dismissScreenSleepCurtain();
+                return;
+            }
+            if ("android.hardware.usb.action.USB_STATE".equals(action)) {
                 usbConnected = intent.getBooleanExtra("connected", false);
             }
             updateClockAndBattery();
@@ -222,10 +227,130 @@ public class QinsLauncherActivity extends Activity {
     }
 
     public static final String EXTRA_FROM_HOME_BRIDGE = "from_home_bridge";
+    private static volatile java.lang.ref.WeakReference<QinsLauncherActivity> activeInstance;
+    private static volatile boolean activityResumed = false;
+    private static volatile long cleanHomeSinceMs = 0L;
+
+    private View screenSleepCurtain;
+    private boolean endCallDownPending = false;
+    private final android.os.Handler sleepRestoreHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable sleepTimeoutSafetyRestore = new Runnable() {
+        @Override public void run() {
+            ScreenSleepController.restoreSavedTimeout(QinsLauncherActivity.this);
+        }
+    };
+
+    private boolean isCurrentlyCleanHome() {
+        return activityResumed && !quickPanelVisible && !drawerVisible && !editMode
+                && folderOverlay == null && edgePanelOverlay == null
+                && flashlightScreenOverlay == null && screenSleepCurtain == null;
+    }
+
+    private void markCleanHomeEntered() {
+        cleanHomeSinceMs = android.os.SystemClock.elapsedRealtime();
+    }
+
+    public static boolean isOnCleanHomeForAtLeast(long minMs) {
+        java.lang.ref.WeakReference<QinsLauncherActivity> ref = activeInstance;
+        QinsLauncherActivity act = ref == null ? null : ref.get();
+        if (act == null || !act.isCurrentlyCleanHome()) return false;
+        return (android.os.SystemClock.elapsedRealtime() - cleanHomeSinceMs) >= minMs;
+    }
+
+    public static void requestSleepFromHome() {
+        java.lang.ref.WeakReference<QinsLauncherActivity> ref = activeInstance;
+        final QinsLauncherActivity act = ref == null ? null : ref.get();
+        if (act == null) return;
+        act.runOnUiThread(new Runnable() {
+            @Override public void run() {
+                if (act.isCurrentlyCleanHome()) {
+                    act.sleepScreenFromHome();
+                }
+            }
+        });
+    }
+
+    public static void dismissSleepCurtainIfActive() {
+        java.lang.ref.WeakReference<QinsLauncherActivity> ref = activeInstance;
+        final QinsLauncherActivity act = ref == null ? null : ref.get();
+        if (act == null) return;
+        act.runOnUiThread(new Runnable() {
+            @Override public void run() {
+                act.dismissScreenSleepCurtain();
+            }
+        });
+    }
+
+    private boolean isPhoneIdle() {
+        try {
+            TelephonyManager tm = telephonyManager != null
+                    ? telephonyManager
+                    : (TelephonyManager) getSystemService(Context.TELEPHONY_SERVICE);
+            return tm == null || tm.getCallState() == TelephonyManager.CALL_STATE_IDLE;
+        } catch (RuntimeException ignored) {
+            return true;
+        }
+    }
+
+    private void sleepScreenFromHome() {
+        if (!isPhoneIdle()) return;
+        // Tier 1: instant hardware screen-off if optional Device Admin is enabled.
+        if (ScreenSleepController.tryInstantHardwareLock(this)) {
+            return;
+        }
+        // Tier 2: zero-setup immediate black screen + 0.01f brightness + 1s real hardware backlight sleep.
+        showScreenSleepCurtain();
+        ScreenSleepController.engageShortSleepTimeout(this);
+        sleepRestoreHandler.removeCallbacks(sleepTimeoutSafetyRestore);
+        sleepRestoreHandler.postDelayed(sleepTimeoutSafetyRestore, 5500L);
+    }
+
+    private void showScreenSleepCurtain() {
+        try {
+            WindowManager.LayoutParams attrs = getWindow().getAttributes();
+            attrs.screenBrightness = 0.01f;
+            getWindow().setAttributes(attrs);
+        } catch (RuntimeException ignored) { }
+        if (screenSleepCurtain != null || pageContainer == null) return;
+        View curtain = new View(this);
+        curtain.setBackgroundColor(0xFF000000);
+        curtain.setClickable(true);
+        curtain.setFocusable(true);
+        curtain.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { dismissScreenSleepCurtain(); }
+        });
+        screenSleepCurtain = curtain;
+        pageContainer.addView(curtain, new FrameLayout.LayoutParams(-1, -1));
+        curtain.bringToFront();
+        if (root != null && root.getChildCount() > 0) {
+            root.getChildAt(0).setVisibility(View.INVISIBLE);
+        }
+    }
+
+    private void dismissScreenSleepCurtain() {
+        sleepRestoreHandler.removeCallbacks(sleepTimeoutSafetyRestore);
+        ScreenSleepController.restoreSavedTimeout(this);
+        if (screenSleepCurtain != null && pageContainer != null) {
+            pageContainer.removeView(screenSleepCurtain);
+            screenSleepCurtain = null;
+        }
+        if (root != null && root.getChildCount() > 0 && !quickPanelVisible) {
+            root.getChildAt(0).setVisibility(View.VISIBLE);
+        }
+        try {
+            WindowManager.LayoutParams attrs = getWindow().getAttributes();
+            if (attrs.screenBrightness != WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE) {
+                attrs.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+                getWindow().setAttributes(attrs);
+            }
+        } catch (RuntimeException ignored) { }
+        markCleanHomeEntered();
+    }
 
     @Override public void onCreate(Bundle state) {
         setTheme(R.style.AppTheme);
         super.onCreate(state);
+        activeInstance = new java.lang.ref.WeakReference<QinsLauncherActivity>(this);
         QinsHomeWatchService.sync(this);
         if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_FROM_HOME_BRIDGE, false)) {
             overridePendingTransition(0, 0);
@@ -247,6 +372,7 @@ public class QinsLauncherActivity extends Activity {
         setIntent(intent);
         if (intent != null && intent.getBooleanExtra(EXTRA_FROM_HOME_BRIDGE, false)) {
             overridePendingTransition(0, 0);
+            dismissScreenSleepCurtain();
             if (flashlightScreenOverlay != null) closeScreenFlashlight();
             if (folderOverlay != null) closeHomeFolder();
             editMode = false;
@@ -262,6 +388,9 @@ public class QinsLauncherActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        activeInstance = new java.lang.ref.WeakReference<QinsLauncherActivity>(this);
+        activityResumed = true;
+        dismissScreenSleepCurtain();
         loadApps();
         registerSystemReceiver();
         try { registerReceiver(notificationReceiver, new IntentFilter(NotificationBridgeService.ACTION_CHANGED)); }
@@ -279,6 +408,9 @@ public class QinsLauncherActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        activityResumed = false;
+        endCallDownPending = false;
+        dismissScreenSleepCurtain();
         if (flashlightScreenOverlay != null) closeScreenFlashlight();
         if (flashlightCamera != null) {
             try { flashlightCamera.stopPreview(); flashlightCamera.release(); } catch (RuntimeException ignored) { }
@@ -300,7 +432,7 @@ public class QinsLauncherActivity extends Activity {
     }
 
     private void applyWindowBrightness(int percent) {
-        if (flashlightScreenOverlay != null) return;
+        if (flashlightScreenOverlay != null || screenSleepCurtain != null) return;
         try {
             float normalized = Math.max(0.02f, Math.min(1.0f, percent / 100f));
             WindowManager.LayoutParams attrs = getWindow().getAttributes();
@@ -317,6 +449,8 @@ public class QinsLauncherActivity extends Activity {
             filter.addAction(Intent.ACTION_TIME_CHANGED);
             filter.addAction(Intent.ACTION_DATE_CHANGED);
             filter.addAction(Intent.ACTION_BATTERY_CHANGED);
+            filter.addAction(Intent.ACTION_SCREEN_OFF);
+            filter.addAction(Intent.ACTION_SCREEN_ON);
             filter.addAction(WifiManager.WIFI_STATE_CHANGED_ACTION);
             filter.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
             filter.addAction(AudioManager.RINGER_MODE_CHANGED_ACTION);
@@ -1956,6 +2090,7 @@ public class QinsLauncherActivity extends Activity {
 
         if (editMode && !hideApps && selectedHomeIndex >= 0) focusHomeIndex(selectedHomeIndex);
         else drawerGap.requestFocus();
+        markCleanHomeEntered();
     }
 
     /** Classic stock QINS launcher home layout when the Modern UI Update toggle is turned OFF. */
@@ -8396,12 +8531,51 @@ public class QinsLauncherActivity extends Activity {
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (screenSleepCurtain != null) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getKeyCode() != KeyEvent.KEYCODE_ENDCALL) {
+                dismissScreenSleepCurtain();
+            }
+            return true;
+        }
         if (flashlightScreenOverlay != null) {
             if (event.getAction() == KeyEvent.ACTION_DOWN) {
                 closeScreenFlashlight();
                 return true;
             }
             return true;
+        }
+        // On Qin 1s+, short-pressing the Red Hang-Up key (KEYCODE_ENDCALL) on the Home screen
+        // turns off / dims the screen. Long-press is NEVER intercepted so the Power-Off menu works,
+        // and calls are NEVER intercepted when TelephonyManager is not idle.
+        if (event.getKeyCode() == KeyEvent.KEYCODE_ENDCALL && isPhoneIdle()) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                if (event.getRepeatCount() == 0) {
+                    endCallDownPending = true;
+                    return true;
+                }
+                endCallDownPending = false;
+                return super.dispatchKeyEvent(event);
+            }
+            if (event.getAction() == KeyEvent.ACTION_UP && endCallDownPending) {
+                endCallDownPending = false;
+                boolean shortPress = !event.isCanceled()
+                        && (event.getEventTime() - event.getDownTime()) < 650L;
+                if (shortPress) {
+                    if (isCurrentlyCleanHome()) {
+                        sleepScreenFromHome();
+                    } else {
+                        if (edgePanelOverlay != null) closeEdgePanel();
+                        if (folderOverlay != null) closeHomeFolder();
+                        editMode = false;
+                        selectedHomeIndex = -1;
+                        quickPanelVisible = false;
+                        quickPanelExpanded = false;
+                        drawerVisible = false;
+                        showHome(false);
+                    }
+                    return true;
+                }
+            }
         }
         // Explicit deterministic D-pad navigation for Compact Quick Settings so focus
         // never leaks onto Home views behind the overlay and DOWN reliably expands it.
